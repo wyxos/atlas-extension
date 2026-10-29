@@ -76,6 +76,12 @@ export function canRepairFailure(error) {
   // is infrastructure failure even when every Rust assertion passed. Source
   // repair cannot restore that scope's leases or authenticate a replacement.
   const diagnostics = error.diagnostics ?? '';
+  // A private AppContainer manager pipe cannot be repaired by changing captured
+  // application source. Keep these fixed startup/context categories out of repair.
+  if (/^(?:Error: )?Build storage manager (?:requires a normal Windows user process|context could not be verified|helper could not be initialized)\. Use the Atlas desktop shortcut or a normal Windows terminal\.\r?$/m.test(diagnostics)
+    || /^(?:Error: )?Build storage manager (?:process could not be launched|exited before startup|could not start)\.\r?$/m.test(diagnostics)
+    || /^(?:Error: )?Build storage manager owns the shared store but cannot be reached\. Close its owned Dev session normally, then use the Atlas desktop shortcut or a normal Windows terminal\.\r?$/m.test(diagnostics)
+    || /^(?:Error: )?Updater build storage could not be initialized\.\r?$/m.test(diagnostics)) return false;
   if (/^(?:Error: )?connect (?:ENOENT|ECONNREFUSED|EACCES|EPERM) \\\\\.\\pipe\\atlas-build-[a-f0-9]{24}\r?$/m.test(diagnostics)
     || /^(?:Incompatible build storage (?:connection|manager)\.|Build storage (?:disconnected|request timed out|response is (?:incomplete|invalid))\.|Build session (?:lease is unavailable|is not supervised)\.)\r?$/m.test(diagnostics)) return false;
   // sccache's own error/fatal prefix identifies compiler-cache infrastructure

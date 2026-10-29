@@ -254,6 +254,26 @@ test('lost build-storage connections never trigger source repair', () => {
   ]) assert.equal(canRepairFailure(failure(diagnostic)), true, diagnostic);
 });
 
+test('manager context and startup failures never trigger source repair', () => {
+  const failure = diagnostics => new CommandFailure('node', ['runtime-launcher.mjs'], 1, null, diagnostics);
+  const normal = 'Use the Atlas desktop shortcut or a normal Windows terminal.';
+  for (const diagnostic of [
+    `Build storage manager requires a normal Windows user process. ${normal}`,
+    `Build storage manager context could not be verified. ${normal}`,
+    `Build storage manager helper could not be initialized. ${normal}`,
+    'Build storage manager process could not be launched.',
+    'Build storage manager exited before startup.',
+    'Build storage manager owns the shared store but cannot be reached. Close its owned Dev session normally, then use the Atlas desktop shortcut or a normal Windows terminal.',
+    'Build storage manager could not start.',
+    'Updater build storage could not be initialized.',
+  ]) assert.equal(canRepairFailure(failure(`runtime banner\n${diagnostic}\n`)), false, diagnostic);
+  for (const diagnostic of [
+    'AssertionError: Build storage manager process could not be launched.',
+    'Build storage manager fixture assertion failed.',
+    'Build storage manager context could not be verified for a source fixture.',
+  ]) assert.equal(canRepairFailure(failure(diagnostic)), true, diagnostic);
+});
+
 test('a cache fallback message does not hide an application compile failure', () => {
   assert.equal(canRepairFailure(new CommandFailure('cargo', ['check'], 1, null,
     'Compiler cache unavailable; compiling without cached results.\nerror[E0308]: mismatched types')), true);
