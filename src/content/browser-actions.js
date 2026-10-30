@@ -106,7 +106,9 @@ export function createBrowserActions({ documentContext = globalThis.document,
       const anchor = (placement ?? element).closest('a');
       (anchor ?? placement ?? element).after(host);
       for (const name of ['mousedown', 'auxclick', 'keydown']) host.addEventListener(name, event => event.stopPropagation());
-      button.addEventListener('click', async event => {
+      button.addEventListener('mousedown', event => { if (event.button === 1) event.preventDefault(); });
+      const openAction = async event => {
+        if (event.type === 'auxclick' ? event.button !== 1 : event.button !== 0) return;
         event.preventDefault(); event.stopPropagation();
         prune();
         if (entries.get(action.id) !== entry || button.disabled) return;
@@ -115,6 +117,7 @@ export function createBrowserActions({ documentContext = globalThis.document,
         try {
           const observations = browserActionObservations(action, documentContext, pageUrl);
           await open({ pageUrl, targetUrl, provider: page.provider, profileVersion: page.profileVersion, actionId: action.id,
+            ...(event.type === 'auxclick' ? { activate: false } : {}),
             ...(observations.length ? { observations } : {}) });
           if (entries.get(action.id) !== entry) return;
           button.textContent = 'Opened in Atlas'; button.dataset.state = 'success';
@@ -126,7 +129,9 @@ export function createBrowserActions({ documentContext = globalThis.document,
         } finally {
           if (entries.get(action.id) === entry) { button.disabled = false; button.removeAttribute('aria-busy'); }
         }
-      });
+      };
+      button.addEventListener('click', openAction);
+      button.addEventListener('auxclick', openAction);
     }
   }
   function clear() { for (const id of entries.keys()) remove(id); activeScope = null; }

@@ -60,7 +60,7 @@ defineEmits(["dismiss-error", "batch-toggle", "close-mode-change", "confirm", "d
         @batch-toggle="$emit('batch-toggle', { id: badge.id, checked: $event })"
         @close-mode-change="$emit('close-mode-change', { mode: $event })"
         @delete="$emit('delete', { id: badge.id })"
-        @open-file="$emit('open-file', { id: badge.id })"
+        @open-file="$emit('open-file', { id: badge.id, ...($event === false ? { activate: false } : {}) })"
         @placement-change="$emit('placement-change', { id: badge.id, ...$event })"
         @react="$emit('react', { id: badge.id, type: $event })"
       />
@@ -76,7 +76,7 @@ defineEmits(["dismiss-error", "batch-toggle", "close-mode-change", "confirm", "d
         @batch-toggle="$emit('batch-toggle', { id: badge.id, checked: $event })"
         @close-mode-change="$emit('close-mode-change', { mode: $event })"
         @delete="$emit('delete', { id: badge.id })"
-        @open-file="$emit('open-file', { id: badge.id })"
+        @open-file="$emit('open-file', { id: badge.id, ...($event === false ? { activate: false } : {}) })"
         @placement-change="$emit('placement-change', { id: badge.id, ...$event })"
         @react="$emit('react', { id: badge.id, type: $event })"
       />

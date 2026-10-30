@@ -63,6 +63,7 @@ export function createDesktopTransport(options = {}) {
   }
 
   function openBrowserContainer(credentials, body, requestOptions = {}) {
+    requireBackgroundOpenCapability(credentials, body?.activate);
     if (!hasDesktopCapability(credentials, desktopCapabilities.browserContainerActions)) {
       throw createDesktopContractError('DESKTOP_CAPABILITY_REQUIRED', 'Update Atlas Desktop to open provider feeds.', false);
     }
@@ -153,7 +154,8 @@ export function createDesktopTransport(options = {}) {
   }
 
   function openFile(credentials, fileId, requestOptions = {}) {
-    return request(`/v1/files/${normalizeFileId(fileId)}/open`, {
+    requireBackgroundOpenCapability(credentials, requestOptions.activate);
+    return request(`/v1/files/${normalizeFileId(fileId)}/open${requestOptions.activate === false ? '?activate=false' : ''}`, {
       ...requestOptions,
       credentials,
       method: 'POST',
@@ -345,6 +347,13 @@ function normalizeFileId(value) {
   }
 
   return fileId;
+}
+
+function requireBackgroundOpenCapability(credentials, activate) {
+  if (activate === false && !hasDesktopCapability(credentials, desktopCapabilities.backgroundTabOpen)) {
+    throw createDesktopContractError('DESKTOP_CAPABILITY_REQUIRED',
+      'Update Atlas Desktop and reconnect the extension to open background tabs.', false);
+  }
 }
 
 function requireBrowserSessionCapability(credentials, body) {

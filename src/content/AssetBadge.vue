@@ -261,6 +261,8 @@ function handleBadgeShortcut(event) {
         aria-label="Open file in Atlas"
         title="Open file in Atlas"
         @click.stop.prevent="emit('open-file')"
+        @mousedown.middle.stop.prevent
+        @auxclick.middle.stop.prevent="emit('open-file', false)"
       >
         <ExternalLink
           :size="iconSize"

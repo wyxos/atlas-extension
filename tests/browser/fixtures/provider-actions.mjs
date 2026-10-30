@@ -56,7 +56,7 @@ export async function providerActionsFixture(runtimeId, { modelAction } = {}) {
       const json = data => { response.writeHead(200, { 'Content-Type': 'application/json' }); response.end(JSON.stringify({ ok: true, data })); };
       if (url.pathname === '/v1/hello') {
         json({ app: { channel: 'dev', runtime_id: runtimeId }, protocol_version: 1,
-          capabilities: ['browser-provider-resolution-v1', 'browser-container-actions-v1', 'close-tab-mode', 'batch-provider-preference', 'browser-authenticated-download-v1'] });
+          capabilities: ['browser-provider-resolution-v1', 'browser-container-actions-v1', 'background-tab-open-v1', 'close-tab-mode', 'batch-provider-preference', 'browser-authenticated-download-v1'] });
         return;
       }
       if (url.pathname === '/v1/pairings') { json({ client_id: 'fixture-client', client_token: 'fixture-token' }); return; }

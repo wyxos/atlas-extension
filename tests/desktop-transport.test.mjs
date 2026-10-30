@@ -104,6 +104,21 @@ test('authenticates commands and adds idempotency keys only to mutations', async
   assert.equal(requests[0].options.headers['Idempotency-Key'], 'idem-42');
 });
 
+test('background opens preserve activation intent and refuse older Desktop without sending a request', async () => {
+  const requests = [];
+  const transport = createDesktopTransport({ channel: 'dev', fetchImpl: createFetch(requests, { opened: true }) });
+  const older = { ...credentials, capabilities: ['browser-container-actions-v1'] };
+  assert.throws(() => transport.openFile(older, 42, { activate: false }), { code: 'DESKTOP_CAPABILITY_REQUIRED' });
+  assert.throws(() => transport.openBrowserContainer(older, { activate: false }), { code: 'DESKTOP_CAPABILITY_REQUIRED' });
+  assert.equal(requests.length, 0);
+  const supported = { ...older, capabilities: [...older.capabilities, 'background-tab-open-v1'] };
+  await transport.openFile(supported, 42, { activate: false });
+  await transport.openBrowserContainer(supported, { provider: 'fixture', activate: false });
+  assert.equal(requests[0].url, 'http://127.0.0.1:17420/v1/files/42/open?activate=false');
+  assert.equal(requests[0].options.method, 'POST');
+  assert.deepEqual(JSON.parse(requests[1].options.body), { provider: 'fixture', activate: false });
+});
+
 test('patches one Desktop-owned widget placement without replacing the policy', async () => {
   const requests = [];
   const transport = createDesktopTransport({

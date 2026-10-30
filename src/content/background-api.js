@@ -127,12 +127,14 @@ export function deleteAtlasFileViaBackground({
 
 export function openAtlasFileViaBackground({
   fileId,
+  activate,
   runtime = globalThis.chrome?.runtime,
   timeoutMs = defaultTimeoutMs,
 }) {
   return sendBackgroundRequest({
     fileId,
     type: 'atlas-extension.desktop.open-file',
+    ...(activate === false ? { activate: false } : {}),
   }, { runtime, timeoutMs });
 }
 
@@ -271,9 +273,10 @@ export function resolveBrowserPagesViaBackground({ pages, runtime = globalThis.c
   return sendBackgroundRequest({ type: 'atlas-extension.browser-resolve', pages }, { runtime, timeoutMs: defaultTimeoutMs });
 }
 
-export function openBrowserContainerViaBackground({ pageUrl, targetUrl, provider, profileVersion, actionId, observations,
+export function openBrowserContainerViaBackground({ pageUrl, targetUrl, provider, profileVersion, actionId, observations, activate,
   runtime = globalThis.chrome?.runtime }) {
   return sendBackgroundRequest({ type: desktopMessageTypes.openBrowserContainer,
     pageUrl, targetUrl, provider, profileVersion, actionId,
+    ...(activate === false ? { activate: false } : {}),
     ...(Array.isArray(observations) && observations.length ? { observations } : {}) }, { runtime, timeoutMs: defaultTimeoutMs });
 }

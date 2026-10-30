@@ -208,9 +208,9 @@ export function createDesktopRuntime(options = {}) {
     }
   }
 
-  async function openFile(fileId) {
+  async function openFile(fileId, activate) {
     const { credentials } = await requestContext();
-    return transport.openFile(credentials, fileId);
+    return transport.openFile(credentials, fileId, ...(activate === false ? [{ activate: false }] : []));
   }
 
   async function openBrowserContainer(message) {
@@ -221,6 +221,7 @@ export function createDesktopRuntime(options = {}) {
     return transport.openBrowserContainer(credentials, { page_url: message.pageUrl,
       target_url: message.targetUrl, provider: message.provider,
       profile_version: message.profileVersion, action_id: message.actionId,
+      ...(message.activate === false ? { activate: false } : {}),
       ...(Array.isArray(message.observations) && message.observations.length ? { observations: message.observations } : {}) });
   }
 
@@ -280,7 +281,7 @@ export function createDesktopRuntime(options = {}) {
       'atlas-extension.browser-resolve': () => resolveBrowserPages({ pages: message.pages }),
       [desktopMessageTypes.cancelPairing]: cancelPairing,
       [desktopMessageTypes.diagnostics]: diagnostics,
-      [desktopMessageTypes.openFile]: () => openFile(message.fileId),
+      [desktopMessageTypes.openFile]: () => openFile(message.fileId, message.activate),
       [desktopMessageTypes.openBrowserContainer]: () => openBrowserContainer(message),
       [desktopMessageTypes.updateBatchProviderPreference]: () => (
         updateBatchProviderPreference(message.provider, message.enabled)

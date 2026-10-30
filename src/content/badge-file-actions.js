@@ -14,7 +14,7 @@ export function createBadgeFileActions({
     const fileId = resolveFileId(badgeStatesById.get(event.id));
     if (fileId !== null) {
       try {
-        await openFile({ fileId });
+        await openFile({ fileId, ...(event.activate === false ? { activate: false } : {}) });
         if (badgeStatesById.get(event.id)?.fileActionError) updateBadgeState(event.id, { fileActionError: null });
       } catch {
         const message = 'Could not open this file in Atlas Desktop. Try again.';

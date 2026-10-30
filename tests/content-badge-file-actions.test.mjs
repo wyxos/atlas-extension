@@ -20,10 +20,12 @@ test('extracted file actions preserve open and delete behavior', async () => {
   });
 
   actions.handleOpenFile({ id: 'asset-1' });
+  await actions.handleOpenFile({ id: 'asset-1', activate: false });
   await actions.handleDelete({ id: 'asset-1' });
 
   assert.deepEqual(calls, [
     ['open', { fileId: 42 }],
+    ['open', { fileId: 42, activate: false }],
     ['update', 'asset-1', { isDeleting: true }],
     ['delete', { fileId: 42 }],
     ['forget', 'https://cdn.example.test/file.jpg'],

@@ -33,6 +33,39 @@ after(async () => {
   }
 });
 
+for (const width of [1280, 460]) {
+  test(`downloaded file opens preserve the middle-click intent at ${width}px`, { timeout: 60_000 }, async t => {
+    const context = await chromium.launchPersistentContext('', { channel: 'chromium', headless: true,
+      viewport: { width, height: 850 }, args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`] });
+    t.after(() => context.close());
+    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+    const options = await context.newPage(); await options.goto(`chrome-extension://${new URL(worker.url()).hostname}/options.html`);
+    const connected = fixture.connected();
+    assert.equal((await options.evaluate(() => globalThis.chrome.runtime.sendMessage({ type: 'atlas-extension.desktop.pair' }))).ok, true);
+    await connected;
+    const page = await context.newPage(); await page.goto(`${fixture.origin}/pages/3`);
+    const reacted = fixture.nextReaction();
+    await page.locator('[data-atlas-asset-badge="true"]').getByRole('button', { name: 'Like', exact: true }).click();
+    await reacted;
+    await page.locator('.atlas-static-icon-like.atlas-static-icon-active:not([disabled])').waitFor();
+    fixture.push('completed', 100, { reaction: true });
+    const button = page.getByRole('button', { name: 'Open file in Atlas', exact: true });
+    await button.waitFor({ state: 'visible' });
+    const pageCount = context.pages().length;
+    const middle = fixture.nextOpen(); await button.click({ button: 'middle' });
+    assert.equal((await middle)[0], 'false');
+    const normal = fixture.nextOpen(); await button.click();
+    assert.equal((await normal)[0], null, 'normal click retains the existing bodyless foreground request');
+    assert.equal(page.url(), `${fixture.origin}/pages/3`);
+    assert.equal(context.pages().length, pageCount, 'neither gesture opens an enclosing link');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+    if (process.env.ATLAS_BROWSER_ARTIFACT_DIR) {
+      await fs.mkdir(process.env.ATLAS_BROWSER_ARTIFACT_DIR, { recursive: true });
+      await page.screenshot({ path: path.join(process.env.ATLAS_BROWSER_ARTIFACT_DIR, `background-file-open-${width}.png`), fullPage: true });
+    }
+  });
+}
+
 const cases = [
   { reaction: 'love', button: 'Love', label: 'Loved', width: 1280 },
   { reaction: 'like', button: 'Like', label: 'Liked', width: 1280 },

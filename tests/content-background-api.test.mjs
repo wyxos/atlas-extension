@@ -222,6 +222,14 @@ test('opens downloaded files through the background-owned Desktop command', asyn
   assert.equal(payload.opened, true);
 });
 
+test('background file opens retain activation intent in the worker message', async () => {
+  const messages = [];
+  await openAtlasFileViaBackground({ fileId: 123, activate: false, runtime: {
+    sendMessage(message, callback) { messages.push(message); callback({ ok: true, payload: { opened: true } }); },
+  } });
+  assert.deepEqual(messages, [{ fileId: 123, activate: false, type: 'atlas-extension.desktop.open-file' }]);
+});
+
 test('requests open referrer counts through the background worker', async () => {
   const messages = [];
   const payload = await fetchOpenReferrerCountsViaBackground({

@@ -52,7 +52,7 @@ export async function nestedLinksFixture(runtimeId) {
       };
       if (url.pathname === '/v1/hello') {
         json({ app: { channel: 'dev', runtime_id: runtimeId }, protocol_version: 1,
-          capabilities: ['browser-provider-resolution-v1', 'close-tab-mode', 'batch-provider-preference', 'browser-authenticated-download-v1', 'extension-diagnostics-v1'] });
+          capabilities: ['browser-provider-resolution-v1', 'background-tab-open-v1', 'close-tab-mode', 'batch-provider-preference', 'browser-authenticated-download-v1', 'extension-diagnostics-v1'] });
         return;
       }
       if (url.pathname === '/v1/pairings') {
@@ -75,6 +75,9 @@ export async function nestedLinksFixture(runtimeId) {
         // from pushed events, without a reload, focus refresh or retry masking it.
         json({ assets: {}, referrers: {}, matches: {} });
         events.emit('status', body);
+      } else if (url.pathname === '/v1/files/103/open') {
+        json({ opened: true });
+        events.emit('open', url.searchParams.get('activate'));
       } else if (url.pathname === '/v1/diagnostics/reaction-failures') {
         failures.push(body);
         json({ recorded: true });
@@ -113,6 +116,7 @@ export async function nestedLinksFixture(runtimeId) {
     connected: () => sockets.size ? Promise.resolve() : once(events, 'connected'),
     nextReaction: () => once(events, 'reaction'),
     nextFailure: () => once(events, 'failure'),
+    nextOpen: () => once(events, 'open'),
     nextStatus: predicate => new Promise(resolve => {
       const listener = body => {
         if (!predicate || predicate(body)) {
@@ -125,7 +129,8 @@ export async function nestedLinksFixture(runtimeId) {
     push(status, percent, { reaction = false } = {}) {
       assert.ok(current, 'React in C before publishing transfer events');
       assert.ok(sockets.size, 'The real extension WebSocket must be connected');
-      const download = { ...current.download, status, progress_percent: percent };
+      const download = { ...current.download, status, progress_percent: percent,
+        ...(status === 'completed' ? { downloaded_at: '2026-10-30T12:00:00Z' } : {}) };
       const data = { assetUrl: current.assetUrl, referrerUrl: current.referrerUrl,
         file: current.file, download, ...(reaction ? { reaction: current.reaction } : {}) };
       const frame = JSON.stringify({ sequence: ++sequence,

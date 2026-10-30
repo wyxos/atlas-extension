@@ -90,6 +90,16 @@ for (const width of [1280, 460]) {
     const model = page.locator('[data-atlas-browser-action="model"]');
     const creator = page.locator('[data-atlas-browser-action="creator"]');
     await model.getByRole('button').waitFor({ state: 'visible' }); await creator.getByRole('button').waitFor({ state: 'visible' });
+    // The real middle gesture must send exactly one inactive request, keep the
+    // browser page in place, and suppress native link/autoscroll behavior.
+    const middleRequest = fixture.nextAction(); const beforeMiddle = fixture.requests.length;
+    await creator.getByRole('button').click({ button: 'middle' });
+    await creator.getByRole('button', { name: 'Opened in Atlas' }).waitFor({ timeout: 3000 });
+    const middleBody = (await middleRequest)[0];
+    assert.equal(middleBody.activate, false);
+    assert.equal(middleBody.target_url, `${fixture.origin}/user/Adel_AI`);
+    assert.equal(fixture.requests.length, beforeMiddle + 1);
+    assert.equal(page.url(), pageUrl);
     assert.equal(await page.locator('[data-atlas-browser-action]').count(), 2);
     assert.equal(await page.locator('#nav-user [data-atlas-browser-action]').count(), 0);
     assert.equal(await creator.evaluate(host => host.closest('a')), null);

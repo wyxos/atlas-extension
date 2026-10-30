@@ -5,6 +5,7 @@ export const desktopCapabilities = Object.freeze({
   closeTabMode: 'close-tab-mode',
   browserProviders: 'browser-provider-resolution-v1',
   browserContainerActions: 'browser-container-actions-v1',
+  backgroundTabOpen: 'background-tab-open-v1',
   browserAuthenticatedDownload: 'browser-authenticated-download-v1',
 });
 
