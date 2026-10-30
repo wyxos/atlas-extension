@@ -11,7 +11,14 @@ import { providerActionsFixture } from './fixtures/provider-actions.mjs';
 let root; let extension; let fixture;
 before(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'atlas-provider-actions-'));
-  const runtimeId = randomBytes(12).toString('hex'); fixture = await providerActionsFixture(runtimeId);
+  const runtimeId = randomBytes(12).toString('hex');
+  let modelAction;
+  if (process.env.ATLAS_TEST_BROWSER_PROFILE) {
+    const profile = JSON.parse(await fs.readFile(process.env.ATLAS_TEST_BROWSER_PROFILE, 'utf8'));
+    modelAction = profile.rules.flatMap(rule => rule.actions ?? []).find(action => action.id === 'open-model');
+    assert.ok(modelAction, 'integration profile must declare the model action');
+  }
+  fixture = await providerActionsFixture(runtimeId, { modelAction });
   extension = path.join(root, 'extension'); const descriptor = path.join(root, 'runtime.json');
   await fs.writeFile(descriptor, JSON.stringify({ version: 1, kind: 'wdio', id: runtimeId, root, companionPort: fixture.port }));
   await buildExtension({ channel: 'dev', destination: extension, root: path.resolve(import.meta.dirname, '../..'), testRuntime: descriptor });
@@ -185,3 +192,38 @@ test('versionless model URL observes selected AIR at click and prefers AIR place
   assert.equal(await page.locator('[data-atlas-browser-action="model"]').count(), 1);
   assert.deepEqual(fixture.unexpected, []);
 });
+
+for (const width of [1280, 460]) {
+  test(`hashed model markup renders its action and observes split AIR at ${width}px`, { timeout: 30_000 }, async t => {
+    fixture.changeProvider(true, 'hashed@fixture'); fixture.setFailure(false);
+    const context = await chromium.launchPersistentContext('', { channel: 'chromium', headless: true,
+      viewport: { width, height: 850 }, args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`] });
+    t.after(() => context.close());
+    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+    const options = await context.newPage(); await options.goto(`chrome-extension://${new URL(worker.url()).hostname}/options.html`);
+    const connected = fixture.connected();
+    assert.equal((await options.evaluate(() => globalThis.chrome.runtime.sendMessage({ type: 'atlas-extension.desktop.pair' }))).ok, true);
+    await connected;
+    const page = await context.newPage(); const errors = []; page.on('pageerror', error => errors.push(error.message));
+    const pageUrl = `${fixture.origin}/models/2726029/synthetic?modernModel=1`;
+    await page.goto(pageUrl);
+    const model = page.locator('[data-atlas-browser-action="model"]');
+    await model.getByRole('button', { name: 'Open model in Atlas' }).waitFor({ timeout: 3000 });
+    assert.equal(await model.evaluate(host => host.previousElementSibling.id), 'model-target');
+    const opened = fixture.nextAction(); await model.getByRole('button').click();
+    assert.deepEqual((await opened)[0], { page_url: pageUrl, target_url: pageUrl, provider: 'unrecognized-gallery',
+      profile_version: 'hashed@fixture', action_id: 'model', observations: [{ parameter: 'modelVersionId', value: 'civitai:2726029@3064584+2943406' }] });
+    await model.getByRole('button', { name: 'Opened in Atlas' }).waitFor();
+    await page.locator('#selected-version').evaluate(code => { code.textContent = '9876543'; });
+    const changed = fixture.nextAction(); await model.getByRole('button').click();
+    assert.equal((await changed)[0].observations[0].value, 'civitai:2726029@9876543+2943406');
+    await model.getByRole('button', { name: 'Opened in Atlas' }).waitFor();
+    assert.equal(await page.locator('[data-atlas-browser-action="model"]').count(), 1);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+    if (process.env.ATLAS_BROWSER_ARTIFACT_DIR) {
+      await fs.mkdir(process.env.ATLAS_BROWSER_ARTIFACT_DIR, { recursive: true });
+      await page.screenshot({ path: path.join(process.env.ATLAS_BROWSER_ARTIFACT_DIR, `provider-actions-hashed-model-${width}.png`), fullPage: true });
+    }
+    assert.deepEqual(errors, []); assert.deepEqual(fixture.unexpected, []);
+  });
+}

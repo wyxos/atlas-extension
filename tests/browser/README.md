@@ -28,6 +28,11 @@ the current DeviantArt package rule; live site placement remains unverified.
 All actions use the actual built Dev extension and authenticated local transport.
 User actions also skip hidden responsive copies, move on viewport changes, and
 support profile headings without cosmetic gradients.
+Model actions cover both the original code classes and the newer hashed classes
+with split AIR code elements, including pages without a heading fallback.
+Set `ATLAS_TEST_BROWSER_PROFILE` to a provider's `browser/capture.json` to run the
+model tests against its actual `open-model` descriptor. The fixture retains its
+unknown provider identity and uses only synthetic localhost pages.
 
 Run `npm run check` for the existing unit, extension-validation and lint checks
 alongside this browser suite. To save synthetic progress screenshots, set

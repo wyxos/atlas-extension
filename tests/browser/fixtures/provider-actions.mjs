@@ -5,14 +5,14 @@ import { WebSocketServer } from 'ws';
 
 // Declarative descriptors exercise the same generic runtime for an unknown
 // package. This fixture never contacts a real provider or Desktop database.
-export async function providerActionsFixture(runtimeId) {
+export async function providerActionsFixture(runtimeId, { modelAction } = {}) {
   const events = new EventEmitter(); const sockets = new Set(); const requests = []; const unexpected = [];
   let origin; let sequence = 0; let enabled = true; let version = '1@fixture'; let fail = false; let actionGate = null;
   const creatorSelector = '[class*="CreatorCard"][class*="profileDetails"] a[href^="/user/"]';
-  const actions = [{ id: 'model', label: 'Open model in Atlas', target: 'page', selector: '[class*="detailRowTop"]:has(code[class*="ModelURN"])',
+  const actions = [{ label: 'Open model in Atlas', target: 'page', selector: '[class*="detailRowTop"]:has(code)',
     fallbackSelector: 'h1', queryFilters: [{ parameter: 'modelVersionId', containerType: 'ModelVersion',
-      fallback: { selector: '[class*="detailRowTop"] code[class*="ModelURN"]', prefix: 'civitai:', format: 'model-urn' } }],
-    pathPattern: '^/models/([0-9]+)', containerType: 'model', sourceGroup: 1 },
+      fallback: { selector: '[class*="detailRowTop"] code', prefix: 'civitai:', format: 'model-urn' } }],
+    pathPattern: '^/models/([0-9]+)', containerType: 'model', sourceGroup: 1, ...modelAction, id: 'model' },
   { id: 'creator', label: 'Open user in Atlas', target: 'link', selector: creatorSelector,
     placementSelector: '[class*="CreatorCard"][class*="profileDetailsContainer"]',
     pathPattern: '^/user/([A-Za-z0-9_-]+)/?$', containerType: 'user', sourceGroup: 1 }];
@@ -30,12 +30,21 @@ export async function providerActionsFixture(runtimeId) {
           <div hidden class="responsive-copy"><div class="CreatorCard-module___fixture__profileDetailsContainer"><div class="CreatorCard-module___fixture__profileDetails">
             <a id="hidden-creator" href="/user/Hidden_AI"><p>Hidden_AI</p></a>
           </div></div><p data-variant="gradient" data-size="xl" data-line-clamp="true">Hidden_AI</p></div>` : '';
+        // Current CivitAI markup uses hashed code classes and a split AIR,
+        // with no h1 available for the package's heading fallback.
+        const modelDetails = url.searchParams.has('modernModel') ? `
+          <p data-size="xl">Synthetic model page</p><div class="Nm3YLG_detailsPanel">
+            <div class="Nm3YLG_detailRowTop"><span>Trigger Words</span><span>fixture</span></div>
+            <div id="model-target" class="Nm3YLG_detailRowTop"><div><span>AIR</span></div><div><div>
+              <code class="KUG2vq_code _71rDJq_code">civitai:</code><span data-civitai-ui="tooltip"><code class="KUG2vq_code KUG2vq_codeBlue _71rDJq_code">2726029</code></span><code class="KUG2vq_code _71rDJq_code">@</code><span data-civitai-ui="tooltip"><code id="selected-version" class="KUG2vq_code KUG2vq_codeBlue _71rDJq_code">3064584</code></span><code class="KUG2vq_code _71rDJq_code">+</code><span data-civitai-ui="tooltip"><code class="KUG2vq_code KUG2vq_codeBlue _71rDJq_code">2943406</code></span>
+            </div><button type="button" aria-label="Copy AIR">Copy</button></div></div></div>`
+          : '<h1>Synthetic model page</h1><section id="model-target" class="ModelVersionDetails-module___fixture__detailRowTop"><code class="ModelURN-module___fixture__code">civitai:2726029@3064584+2943406</code></section>';
         response.writeHead(200, { 'Content-Type': 'text/html' });
         response.end(`<!doctype html><html><head><title>Atlas provider action fixture</title><style>
           body{margin:24px;background:#10141b;color:#edf0f6;font:16px/1.5 system-ui}main{max-width:720px}a{color:#86c0fc}
           .CreatorCard-module___fixture__profileDetailsContainer{margin-top:24px;padding:12px;background:#18212d}
           .CreatorCard-module___fixture__profileDetails{max-width:100%}p{margin:0}code{overflow-wrap:anywhere}
-        </style></head><body>${hiddenCopy}<main><h1>Synthetic model page</h1><section id="model-target" class="ModelVersionDetails-module___fixture__detailRowTop"><code class="ModelURN-module___fixture__code">civitai:2726029@3064584+2943406</code></section>
+        </style></head><body>${hiddenCopy}<main>${modelDetails}
           <a id="unsafe" href="javascript:void(0)">Unsafe link</a><a id="nav-user" href="/user/Navigation">Navigation user</a>
           <div class="CreatorCard-module___fixture__profileDetailsContainer"><div class="CreatorCard-module___fixture__profileDetails"><div style="overflow:hidden"><a id="creator" href="/user/Adel_AI"><div><p data-variant="gradient" data-size="md">Adel_AI</p></div></a></div></div></div>
           <p id="user-heading" ${url.searchParams.has('plainProfile') ? '' : 'data-variant="gradient"'} data-size="xl" data-line-clamp="true">Adel_AI</p>
