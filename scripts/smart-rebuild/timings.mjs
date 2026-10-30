@@ -29,6 +29,7 @@ export function updateTimings(file, revisions, { now = () => performance.now() }
         if (extra.installer.status === 'available') extra.installer.updaterOverheadMs = Math.max(0, stage.elapsedMs - extra.installer.elapsedMs);
       }
       if (extra?.installedReopen) stage.installedReopen = extra.installedReopen;
+      if (extra?.compilerCache) stage.compilerCache = extra.compilerCache;
       report.stages.push(stage);
       try { save(); } catch {
         report.reportingFailure = 'write-failed';

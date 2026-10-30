@@ -76,6 +76,7 @@ export function canRepairFailure(error) {
   // is infrastructure failure even when every Rust assertion passed. Source
   // repair cannot restore that scope's leases or authenticate a replacement.
   const diagnostics = error.diagnostics ?? '';
+  if (/^(?:Error: )?External command resource mode is invalid\.\r?$/m.test(diagnostics)) return false;
   // A private AppContainer manager pipe cannot be repaired by changing captured
   // application source. Keep these fixed startup/context categories out of repair.
   if (/^(?:Error: )?Build storage manager (?:requires a normal Windows user process|context could not be verified|helper could not be initialized)\. Use the Atlas desktop shortcut or a normal Windows terminal\.\r?$/m.test(diagnostics)

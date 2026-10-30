@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process';
+import { command, CommandFailure, appendLogFile } from './command.mjs';
+export { command, CommandFailure };
 import { setInterval, clearInterval } from 'node:timers';
 import { performance } from 'node:perf_hooks';
 import fs from 'node:fs';
@@ -16,6 +17,8 @@ import { buildPlan } from './build-plan.mjs';
 import { updateTimings } from './timings.mjs';
 import { readRustTestTimings } from './rust-test-timings.mjs';
 import { clearInstallerTimingReports, readInstallerTimings, readInstalledReopenTiming } from './installer-timings.mjs';
+import { desktopPreparationChecks, desktopCheckLabels, frontendOnlyChecks, DesktopChecksFailure, runDesktopCheckBranches } from './desktop-checks.mjs';
+import { observeCompilerCache } from './compiler-metrics.mjs';
 
 export function removeWorkspace(parent, directory) {
   const base = fs.realpathSync(parent);
@@ -27,75 +30,6 @@ export function removeWorkspace(parent, directory) {
   }
   // Node removes junctions themselves without following their targets.
   fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 500 });
-}
-
-function appendLog(descriptor, value) {
-  const chunk = Buffer.isBuffer(value) ? value : Buffer.from(value);
-  const remaining = 16 * 1024 ** 2 - fs.fstatSync(descriptor).size;
-  if (remaining <= 0) return;
-  const marker = Buffer.from('\n[Atlas log truncated at 16 MiB.]\n');
-  const kept = chunk.subarray(0, Math.max(0, remaining - marker.length));
-  fs.writeSync(descriptor, kept);
-  if (kept.length < chunk.length) fs.writeSync(descriptor, marker);
-}
-function appendLogFile(file, value) {
-  const descriptor = fs.openSync(file, 'a');
-  try { appendLog(descriptor, value); } finally { fs.closeSync(descriptor); }
-}
-
-export class CommandFailure extends Error {
-  constructor(name, args, exitCode, signal, diagnostics) {
-    super(`${name} failed (${signal ?? exitCode}).`);
-    Object.assign(this, { command: name, args, exitCode, signal, diagnostics });
-  }
-}
-
-export async function command(name, args, { cwd, env, logFile, status = () => {}, redactOutput, captureStdout = false, stdin = 'pipe' }) {
-  if (!['pipe', 'ignore'].includes(stdin)) throw new Error('Invalid command input mode.');
-  const descriptor = fs.openSync(logFile, 'a');
-  appendLog(descriptor, `\n> ${name} ${args.join(' ')}\n`);
-  let captured = '';
-  try {
-    return await new Promise((resolve, reject) => {
-      const managed = env.ATLAS_BUILD_CONTROLLER;
-      // The supervisor's pipe carries liveness, but prompt-based CLIs require
-      // EOF on their own input. Close only the leaf command's input stream.
-      const leaf = managed && stdin === 'ignore'
-        ? [process.execPath, path.join(import.meta.dirname, 'closed-input.mjs'), name, ...args] : [name, ...args];
-      const program = managed ? process.execPath : name;
-      const parameters = managed ? [path.join(managed, 'scripts', 'runtime-launcher.mjs'), 'runtime:external', ...leaf] : args;
-      const child = spawn(program, parameters, { cwd, env: { ...env, ATLAS_COMMAND_CWD: cwd,
-        ...(redactOutput ? { ATLAS_COMMAND_OUTPUT_OWNER: 'redacted-outer' } : {}) },
-        windowsHide: true, stdio: [managed ? 'pipe' : stdin, 'pipe', 'pipe'] });
-      let tail = '', stdout = '';
-      const reported = new Set();
-      const capture = (chunk) => {
-        // Codex output is redacted as one bounded stream at completion so secrets
-        // split between chunks cannot leak through per-chunk replacement.
-        if (redactOutput) captured = (captured + chunk.toString()).slice(-16 * 1024 ** 2);
-        else appendLog(descriptor, chunk);
-        tail = (tail + chunk.toString()).slice(-64 * 1024);
-        for (const [marker, message] of [
-          ['Preparing importer resources...', 'Desktop: preparing importer resources'],
-          ['Requesting graceful shutdown', 'Desktop: waiting for Atlas to close'],
-          ['Installing and reopening Atlas silently', 'Desktop: installing and reopening'],
-        ]) {
-          if (!reported.has(marker) && tail.includes(marker)) { reported.add(marker); status(message); }
-        }
-      };
-      child.stdout.on('data', chunk => {
-        if (captureStdout) stdout = (stdout + chunk.toString()).slice(-64 * 1024);
-        capture(chunk);
-      });
-      child.stderr.on('data', capture);
-      child.on('error', reject);
-      child.on('close', (code, signal) => code === 0 ? resolve(captureStdout ? { stdout } : undefined)
-        : reject(new CommandFailure(name, args, code, signal, redactOutput ? redactOutput(tail) : tail)));
-    });
-  } finally {
-    if (redactOutput) appendLog(descriptor, redactOutput(captured));
-    fs.closeSync(descriptor);
-  }
 }
 
 export function recoverPublication(destination) {
@@ -213,8 +147,9 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
   let installerAttempted = false, installerFresh = false;
   const run = (name, args, cwd, options = {}) => execute(name, args, { cwd, env: environment, logFile,
     status: (message) => display.status(message.replace(/^Desktop: /, '')), ...options });
+  const runFrontend = (name, args, cwd) => run(name, args, cwd, { frontendOnly: true });
   let rustAttempt = 0;
-  const npm = async (script, cwd, recordRustTiming) => {
+  const npm = async (script, cwd, recordRustTiming, recordCompiler) => {
     // A cold checkout otherwise launches a jsdom worker for nearly every CPU;
     // module transforms contend and short router tests time out before running.
     const reportFile = script === 'test:rust' ? path.join(path.dirname(logFile),
@@ -227,7 +162,10 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
     const options = script === 'test:unit' ? ' -- --maxWorkers=4'
       : script === 'test:rust' ? ` -- '--timings=${testReport}'` : '';
     const started = performance.now();
-    try { return await run('pwsh.exe', ['-NoProfile', '-Command', `& npm.cmd run ${script}${options}; exit $LASTEXITCODE`], cwd); }
+    const action = () => run('pwsh.exe', ['-NoProfile', '-Command', `& npm.cmd run ${script}${options}; exit $LASTEXITCODE`], cwd,
+      { frontendOnly: frontendOnlyChecks.includes(script) });
+    try { return await (['lint:rust', 'test:rust'].includes(script)
+      ? observeCompilerCache(environment, action, recordCompiler) : action()); }
     finally {
       if (reportFile) recordRustTiming?.(fresh ? readRustTestTimings(reportFile,
         { elapsedMs: performance.now() - started }) : { status: 'unavailable' });
@@ -239,7 +177,7 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
       appendLogFile(logFile, `${repo.name}: resolving dependencies (no committed lockfile)\n`);
       display.status('resolving dependencies');
     }
-    await run('pwsh.exe', ['-NoProfile', '-Command', `& npm.cmd ${install} --no-audit --no-fund --prefer-offline; exit $LASTEXITCODE`], repo.snapshot);
+      await runFrontend('pwsh.exe', ['-NoProfile', '-Command', `& npm.cmd ${install} --no-audit --no-fund --prefer-offline; exit $LASTEXITCODE`], repo.snapshot);
   };
   const saveRepair = async (repo) => {
     if (!repo.pendingRepair) return;
@@ -256,7 +194,7 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
   for (const repo of snapshots) {
     repo.snapshot = path.join(workspace, repo.kind);
     steps.push({ title: `${repo.name}: copy committed main`, action: async () => {
-      await runCapturedSnapshots([{ id: repo.kind, source: repo.root, snapshot: repo.snapshot, head: repo.head }], workspace, run);
+      await runCapturedSnapshots([{ id: repo.kind, source: repo.root, snapshot: repo.snapshot, head: repo.head }], workspace, runFrontend);
     } });
   }
   const desktop = plans.find((repo) => repo.kind === 'desktop' && repo.needed);
@@ -271,7 +209,7 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
     // The checker uses only Node built-ins, so reject stale pins or unavailable
     // release metadata before npm installs, provider setup or long test suites.
     // Packaging checks again in case upstream changes during the build.
-    await run(process.execPath, [checker, '--check'], desktop.snapshot);
+    await runFrontend(process.execPath, [checker, '--check'], desktop.snapshot);
   } });
   for (const repo of snapshots) {
     steps.push({ title: `${repo.name}: install dependencies`, action: async () => {
@@ -283,16 +221,12 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
     } });
   }
   if (desktop) steps.push({ title: 'Desktop: prepare provider test snapshots', action: async () => {
-    const sources = await prepareProviderTestSnapshots({ desktop, workspace, run, env: environment });
+    const sources = await prepareProviderTestSnapshots({ desktop, workspace, run: runFrontend, env: environment });
     if (sources) environment.ATLAS_TEST_PROVIDER_SOURCES = JSON.stringify(sources);
   } });
   for (const repo of plans.filter((item) => item.needed)) {
-    const checks = repo.kind === 'desktop'
-      ? ['lint', 'build:desktop:dev', 'test:unit', 'prepare:media-tools', 'prepare:extension:stable', 'lint:rust', 'test:rust'] : ['check'];
-    const labels = { check: 'validate', lint: 'check code style', 'build:desktop:dev': 'validate frontend',
-      'test:unit': 'run frontend tests', 'prepare:extension:stable': 'prepare bundled extension',
-      'prepare:media-tools': 'prepare bundled media tools',
-      'lint:rust': 'check Rust code', 'test:rust': 'run Rust tests' };
+    const checks = repo.kind === 'desktop' ? desktopPreparationChecks : ['check'];
+    const labels = { check: 'validate', ...desktopCheckLabels };
     repo.checkStart = steps.length;
     repo.repairAttempts = 0;
     for (const check of checks) {
@@ -300,8 +234,24 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
       repairable: !check.startsWith('prepare:'), action: async () => {
         step.rustTests = undefined;
         await npm(check, repo.snapshot, timing => { step.rustTests = timing; });
-        if (check === checks.at(-1) && repo.kind === 'desktop') await saveRepair(repo);
       } };
+      steps.push(step);
+    }
+    if (repo.kind === 'desktop') {
+      const step = { title: 'Desktop: run frontend and native checks', repo, validationGroup: true, repairable: true,
+        action: async () => {
+          step.rustTests = undefined;
+          await runDesktopCheckBranches(async check => {
+            const title = `${repo.name}: ${labels[check]}`;
+            const started = performance.now();
+            let compilerCache;
+            log(title, 'blue');
+            await timings.stage(title, () => npm(check, repo.snapshot, value => { step.rustTests = value; }, value => { compilerCache = value; }),
+              () => ({ ...(check === 'test:rust' ? { rustTests: step.rustTests } : {}), compilerCache }));
+            log(`  OK  ${labels[check]} (${Math.round((performance.now() - started) / 1000)}s)`, 'green');
+          });
+          await saveRepair(repo);
+        } };
       steps.push(step);
     }
     steps.push({ title: repo.kind === 'desktop' ? 'Desktop: build installer, install and reopen' : 'Extension: build',
@@ -317,7 +267,7 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
       const scriptRoot = repo.kind === 'desktop' ? repo.root : repo.snapshot;
       const parameters = repo.kind === 'desktop' ? ['-RepositoryRoot', repo.snapshot] : [];
       await run('pwsh.exe', ['-NoProfile', '-File', path.join(scriptRoot, 'scripts', script), ...parameters], repo.snapshot,
-        repo.kind === 'desktop' ? { env: { ...environment, ATLAS_INSTALLER_TIMING_DIRECTORY: installerDirectory } } : {});
+        repo.kind === 'desktop' ? { env: { ...environment, ATLAS_INSTALLER_TIMING_DIRECTORY: installerDirectory } } : { frontendOnly: true });
       if (repo.kind === 'extension') await saveRepair(repo);
       if (repo.kind === 'desktop') {
         const receipt = environment.ATLAS_BUILD_REOPEN_REQUEST;
@@ -344,18 +294,30 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
       display.start(step.title, completed, steps.length);
       appendLogFile(logFile, `\nStep ${completed + 1}/${steps.length}: ${step.title}\n`);
       const timer = setInterval(display.tick, 1000);
-      try { await timings.stage(step.title, async () => {
-        const started = performance.now();
-        if (step.installerStep) {
-          installerAttempted = true;
-          installerFresh = clearInstallerTimingReports(installerDirectory, reopenTimingFile);
-        }
-        try { return await step.action(); }
-        finally {
-          if (step.installerStep) step.installer = installerFresh ? readInstallerTimings(installerDirectory,
-            { elapsedMs: performance.now() - started }) : { status: 'unavailable' };
-        }
-      }, () => ({ rustTests: step.rustTests, installer: step.installer })); } catch (error) {
+      try {
+        const action = async () => {
+          const started = performance.now();
+          if (step.installerStep) {
+            installerAttempted = true;
+            installerFresh = clearInstallerTimingReports(installerDirectory, reopenTimingFile);
+          }
+          try { return await (step.installerStep
+            ? observeCompilerCache(environment, step.action, value => { step.compilerCache = value; }) : step.action()); }
+          finally {
+            if (step.installerStep) step.installer = installerFresh ? readInstallerTimings(installerDirectory,
+              { elapsedMs: performance.now() - started }) : { status: 'unavailable' };
+          }
+        };
+        if (step.validationGroup) await action();
+        else await timings.stage(step.title, action, () => ({ rustTests: step.rustTests, installer: step.installer, compilerCache: step.compilerCache }));
+      } catch (caught) {
+        let error = caught;
+        const failures = error instanceof DesktopChecksFailure ? error.failures : undefined;
+        const blocker = failures?.find(({ check, error }) => check.startsWith('prepare:')
+          || !(error instanceof CommandFailure) || !canRepairFailure(error));
+        const selected = blocker ?? failures?.[0];
+        const failureTitle = selected ? `${step.repo.name}: ${desktopCheckLabels[selected.check]}` : step.title;
+        if (selected) error = selected.error;
         display.fail();
         if (step.rustTests) display.rustTests(step.rustTests);
         if (step.installer) display.installer(step.installer);
@@ -363,7 +325,7 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
         // Only completed development/code commands are candidates. Spawn errors,
         // cancellation, dependency installation and installation/publication
         // failures cannot be fixed by rewriting application source.
-        if (step.repairable && error instanceof CommandFailure && canRepairFailure(error)
+        if (step.repairable && !blocker && error instanceof CommandFailure && canRepairFailure(error)
           && repo.repairAttempts < maxRepairAttempts) {
           let previousAttempt;
           do {
@@ -371,15 +333,15 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
             log(`${repo.name}: starting Codex repair ${repo.repairAttempts}/${maxRepairAttempts}`, 'yellow');
             const before = snapshot(repo.snapshot);
             const repairLog = path.join(path.dirname(logFile), `repair-${repo.kind}-${repo.repairAttempts}.log`);
-            const result = await repair({ repo, failure: { ...error, step: step.title, previousAttempt }, execute,
+            const result = await repair({ repo, failure: { ...error, step: failureTitle, previousAttempt }, execute,
               env: { ...environment, ATLAS_UPDATER_REPAIR_ACTIVE: '1' }, logFile: repairLog,
               status: (message) => log(message, 'blue') });
             const after = snapshot(repo.snapshot);
             const patchFile = path.join(path.dirname(logFile), `repair-${repo.kind}-${repo.repairAttempts}.patch`);
             fs.writeFileSync(patchFile, git(repo.snapshot, ['diff', '--binary', '--full-index', before.head, after.tree]));
-            if (after.head !== before.head || after.index !== before.index) throw new Error('Codex changed Git history or staging during repair.', { cause: error });
+            if (after.head !== before.head || after.index !== before.index) throw new Error('Codex changed Git history or staging during repair.', { cause: caught });
             if (after.tree !== before.tree) break;
-            if (repo.repairAttempts >= maxRepairAttempts) throw new Error(`Codex made no source changes after ${repo.repairAttempts} attempts. See ${repairLog}`, { cause: error });
+            if (repo.repairAttempts >= maxRepairAttempts) throw new Error(`Codex made no source changes after ${repo.repairAttempts} attempts. See ${repairLog}`, { cause: caught });
             previousAttempt = sanitizeRepairDiagnostics(result?.messageFile && fs.existsSync(result.messageFile)
               ? fs.readFileSync(result.messageFile, 'utf8') : 'The previous repair returned no source changes.',
             { env: environment, limit: 4096 });
@@ -404,7 +366,7 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
           completed = repo.checkStart;
           continue;
         }
-        throw new Error(`${step.title}: ${error.message}`, { cause: error });
+        throw new Error(`${failureTitle}: ${error.message}`, { cause: caught });
       } finally { clearInterval(timer); }
       completed++;
       display.done();

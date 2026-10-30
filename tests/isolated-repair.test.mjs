@@ -81,7 +81,8 @@ test('a later Desktop failure restarts earlier passing checks after repair', asy
     },
     repair: async ({ repo }) => { repaired = true; fs.writeFileSync(path.join(repo.snapshot, 'source.txt'), 'fixed'); },
   });
-  assert.deepEqual(calls.slice(0, 6), ['lint', 'build:desktop:dev', 'test:unit', 'lint', 'build:desktop:dev', 'test:unit']);
+  assert.deepEqual(calls, ['lint', 'build:desktop:dev', 'test:unit', 'prepare:media-tools',
+    'lint', 'build:desktop:dev', 'test:unit', 'prepare:media-tools', 'prepare:extension:stable', 'lint:rust', 'test:rust']);
   assert.equal(calls.filter(value => value === 'test:rust').length, 1);
 });
 
@@ -341,7 +342,7 @@ test('Cargo repairs resolve lockfile changes before freezing the verified source
       fs.writeFileSync(path.join(repo.snapshot, 'src-tauri', 'Cargo.toml'), cargo + '[dependencies]\nfixture = "1.0.0"\n');
     },
   });
-  assert.deepEqual(calls.slice(0, 5), ['lint', 'build:desktop:dev', 'test:unit', 'resolve', 'lint']);
+  assert.deepEqual(calls.slice(0, 6), ['lint', 'build:desktop:dev', 'test:unit', 'prepare:media-tools', 'resolve', 'lint']);
   assert.match(fs.readFileSync(lockFile, 'utf8'), /name = "fixture"/);
 });
 

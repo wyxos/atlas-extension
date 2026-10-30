@@ -246,6 +246,15 @@ Desktop frontend tests run with four workers to keep cold module transforms from
 timing out short tests through CPU contention. Codex's input-only review uses
 [non-interactive mode](https://learn.chatgpt.com/docs/non-interactive-mode).
 
+All seven Desktop validation gates remain required. Lint and the development
+renderer build run first. Frontend tests then overlap the native branch, which
+prepares media tools and the bundled extension before Rust warnings and Rust tests.
+The native branch remains sequential. A failure prevents later native gates from
+starting, but already running commands finish before repair or cleanup. Repairs
+rerun all repository checks. Installation starts only after both branches pass.
+Frontend commands use the maintained Desktop controller's explicit frontend-only
+resource mode; older controllers may serialize these commands until updated.
+
 Snapshot Git operations run together in one supervised process per repository;
 provider snapshots share one supervised batch. Each checkout still receives only
 its captured commit and an independent Git object store.
@@ -260,6 +269,9 @@ Execution includes any compilation performed by Rust's documentation tests.
 Setup includes preparing the disposable database engine and building its test
 supervisor. The earlier **check Rust code** step keeps its separate timing.
 Missing compilation boundaries are reported as unknown rather than estimated.
+Overlapping frontend and native stages retain their own start offsets and
+durations. Their durations add up to more than elapsed time; use the run's total
+for wall-clock comparisons.
 These details are nested under that attempt's `rustTests` field in the updater
 report; they are parts of the existing step, not extra stages to add to its total.
 The native report is retained as `rust-test-timings.json` in that same directory;
@@ -267,6 +279,10 @@ retries use `rust-test-timings-2.json` and subsequent numbered files. Each attem
 uses only a newly written report. Older Desktop revisions retain combined Cargo
 timings and explicitly report that the compilation/execution split is unavailable.
 Missing or invalid native reports do not change the original command's result.
+Native stages can also include aggregate `compilerCache` statistics. These are
+before/after differences from the shared compiler server, so concurrent clients
+may contribute. Unavailable statistics do not fail a check. Cache hit ratios use
+hits and misses; request counters can be zero during client-side compilation.
 The installer step also retains its combined duration. Its nested `installer`
 details separate importer preparation, native compilation, packaging/finalization,
 graceful shutdown and installation. Cargo's reported release-build duration

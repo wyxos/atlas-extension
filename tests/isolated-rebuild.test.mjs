@@ -479,7 +479,10 @@ test('Rust timing detail is retained on its existing stage and stale reports are
       }
       return f.execute(name, args, options);
     } });
-    if (kind === 'failed') await assert.rejects(operation, error => error.cause === originalError);
+    if (kind === 'failed') await assert.rejects(operation, error => {
+      assert.deepEqual(error.cause.failures, [{ check: 'test:rust', error: originalError }]);
+      return true;
+    });
     else await operation;
     const report = JSON.parse(fs.readFileSync(path.join(f.stateDirectory, 'updater-timings.json'), 'utf8'));
     const stages = report.stages.filter(stage => stage.name.endsWith(': run Rust tests'));

@@ -40,7 +40,8 @@ test('a no-edit repair retries with feedback, then rechecks and publishes only t
   });
   assert.equal(repairs, 2);
   assert.equal(checks, 2);
-  assert.deepEqual(calls.slice(0, 6), ['lint', 'build:desktop:dev', 'test:unit', 'lint', 'build:desktop:dev', 'test:unit']);
+  assert.deepEqual(calls, ['lint', 'build:desktop:dev', 'test:unit', 'prepare:media-tools',
+    'lint', 'build:desktop:dev', 'test:unit', 'prepare:media-tools', 'prepare:extension:stable', 'lint:rust', 'test:rust']);
   assert.equal(fs.readFileSync(path.join(f.repos[1].root, 'source.txt'), 'utf8'), 'fixed');
   assert.notEqual(git(f.repos[1].root, ['rev-parse', 'main']), head);
 });
