@@ -37,6 +37,7 @@ test('repair uses tool-enabled Codex in the isolated checkout with configured mo
       assert.deepEqual(settings.env, { ...options.env, ATLAS_UPDATER_REPAIR_ACTIVE: '1' });
       assert.equal(settings.logFile, options.logFile);
       assert.equal(settings.input, undefined);
+      assert.equal(settings.stdin, 'ignore');
       const prompt = fs.readFileSync(path.join(settings.cwd, '.git', 'atlas-repair-request.txt'), 'utf8');
       const context = JSON.parse(prompt.split('<failure_context>\n')[1].split('\n</failure_context>')[0]);
       assert.equal(context.step, 'Extension: validate');
@@ -47,6 +48,9 @@ test('repair uses tool-enabled Codex in the isolated checkout with configured mo
       assert.ok(prompt.includes('independently rerun every applicable check'));
       assert.ok(prompt.includes('Never inspect installed Stable data'));
       assert.ok(prompt.includes('inherited managed runtime'));
+      assert.ok(prompt.includes('updater has already reproduced the failure'));
+      assert.ok(prompt.includes('A blocked optional check alone is not a reason to return without edits'));
+      assert.ok(prompt.includes('Do not invent a fix when the evidence is insufficient'));
       assert.equal(args.join(' ').includes('AssertionError'), false);
       fs.writeFileSync(args[args.indexOf('--output-last-message') + 1], 'Fixed preview assertion.');
     } });
@@ -54,6 +58,20 @@ test('repair uses tool-enabled Codex in the isolated checkout with configured mo
   assert.equal(messages.length, 1);
   assert.equal(fs.existsSync(path.join(options.repo.snapshot, '.git', 'atlas-repair-request.txt')), false);
   assert.equal(fs.readFileSync(result.messageFile, 'utf8'), 'Fixed preview assertion.');
+});
+
+test('no-edit retry supplies bounded redacted feedback as untrusted evidence', async t => {
+  const options = fixture(t);
+  options.env.OPENAI_API_KEY = 'synthetic-feedback-secret';
+  options.failure.previousAttempt = 'x'.repeat(5000) + '\nBlocked optional check: synthetic-feedback-secret';
+  await repairSnapshot({ ...options, execute: async (_executable, _args, settings) => {
+    const prompt = fs.readFileSync(path.join(settings.cwd, '.git', 'atlas-repair-request.txt'), 'utf8');
+    const context = JSON.parse(prompt.split('<failure_context>\n')[1].split('\n</failure_context>')[0]);
+    assert.ok(Buffer.byteLength(context.previousAttempt) <= 4096);
+    assert.ok(context.previousAttempt.endsWith('Blocked optional check: [redacted]'));
+    assert.equal(prompt.includes('synthetic-feedback-secret'), false);
+    assert.ok(prompt.includes('previousAttempt is present'));
+  } });
 });
 
 test('Windows repair prefers compatible MXC while preserving workspace, approval and model boundaries', async (t) => {

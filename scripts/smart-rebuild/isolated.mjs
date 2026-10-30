@@ -9,7 +9,7 @@ import { verifyInstalledExecutable } from './installed-executable.mjs';
 import { createTerminal } from './terminal.mjs';
 import { prepareProviderTestSnapshots } from './provider-test-snapshots.mjs';
 import { runCapturedSnapshots } from './captured-snapshots.mjs';
-import { repairSnapshot } from './repair.mjs';
+import { repairSnapshot, sanitizeRepairDiagnostics } from './repair.mjs';
 import { publishRepair } from './repair-publication.mjs';
 import { captureRepairContract, assertRepairContract, canRepairFailure, cargoWorkspaceManifests } from './repair-policy.mjs';
 import { buildPlan } from './build-plan.mjs';
@@ -50,18 +50,23 @@ export class CommandFailure extends Error {
   }
 }
 
-export async function command(name, args, { cwd, env, logFile, status = () => {}, redactOutput, captureStdout = false }) {
+export async function command(name, args, { cwd, env, logFile, status = () => {}, redactOutput, captureStdout = false, stdin = 'pipe' }) {
+  if (!['pipe', 'ignore'].includes(stdin)) throw new Error('Invalid command input mode.');
   const descriptor = fs.openSync(logFile, 'a');
   appendLog(descriptor, `\n> ${name} ${args.join(' ')}\n`);
   let captured = '';
   try {
     return await new Promise((resolve, reject) => {
       const managed = env.ATLAS_BUILD_CONTROLLER;
+      // The supervisor's pipe carries liveness, but prompt-based CLIs require
+      // EOF on their own input. Close only the leaf command's input stream.
+      const leaf = managed && stdin === 'ignore'
+        ? [process.execPath, path.join(import.meta.dirname, 'closed-input.mjs'), name, ...args] : [name, ...args];
       const program = managed ? process.execPath : name;
-      const parameters = managed ? [path.join(managed, 'scripts', 'runtime-launcher.mjs'), 'runtime:external', name, ...args] : args;
+      const parameters = managed ? [path.join(managed, 'scripts', 'runtime-launcher.mjs'), 'runtime:external', ...leaf] : args;
       const child = spawn(program, parameters, { cwd, env: { ...env, ATLAS_COMMAND_CWD: cwd,
         ...(redactOutput ? { ATLAS_COMMAND_OUTPUT_OWNER: 'redacted-outer' } : {}) },
-        windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+        windowsHide: true, stdio: [managed ? 'pipe' : stdin, 'pipe', 'pipe'] });
       let tail = '', stdout = '';
       const reported = new Set();
       const capture = (chunk) => {
@@ -360,18 +365,26 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
         // failures cannot be fixed by rewriting application source.
         if (step.repairable && error instanceof CommandFailure && canRepairFailure(error)
           && repo.repairAttempts < maxRepairAttempts) {
-          repo.repairAttempts++;
-          log(`${repo.name}: starting Codex repair ${repo.repairAttempts}/${maxRepairAttempts}`, 'yellow');
-          const before = snapshot(repo.snapshot);
-          const repairLog = path.join(path.dirname(logFile), `repair-${repo.kind}-${repo.repairAttempts}.log`);
-          await repair({ repo, failure: { ...error, step: step.title }, execute,
-            env: { ...environment, ATLAS_UPDATER_REPAIR_ACTIVE: '1' }, logFile: repairLog,
-            status: (message) => log(message, 'blue') });
-          const after = snapshot(repo.snapshot);
-          const patchFile = path.join(path.dirname(logFile), `repair-${repo.kind}-${repo.repairAttempts}.patch`);
-          fs.writeFileSync(patchFile, git(repo.snapshot, ['diff', '--binary', '--full-index', before.head, after.tree]));
-          if (after.head !== before.head || after.index !== before.index) throw new Error('Codex changed Git history or staging during repair.', { cause: error });
-          if (after.tree === before.tree) throw new Error(`Codex made no source changes. See ${repairLog}`, { cause: error });
+          let previousAttempt;
+          do {
+            repo.repairAttempts++;
+            log(`${repo.name}: starting Codex repair ${repo.repairAttempts}/${maxRepairAttempts}`, 'yellow');
+            const before = snapshot(repo.snapshot);
+            const repairLog = path.join(path.dirname(logFile), `repair-${repo.kind}-${repo.repairAttempts}.log`);
+            const result = await repair({ repo, failure: { ...error, step: step.title, previousAttempt }, execute,
+              env: { ...environment, ATLAS_UPDATER_REPAIR_ACTIVE: '1' }, logFile: repairLog,
+              status: (message) => log(message, 'blue') });
+            const after = snapshot(repo.snapshot);
+            const patchFile = path.join(path.dirname(logFile), `repair-${repo.kind}-${repo.repairAttempts}.patch`);
+            fs.writeFileSync(patchFile, git(repo.snapshot, ['diff', '--binary', '--full-index', before.head, after.tree]));
+            if (after.head !== before.head || after.index !== before.index) throw new Error('Codex changed Git history or staging during repair.', { cause: error });
+            if (after.tree !== before.tree) break;
+            if (repo.repairAttempts >= maxRepairAttempts) throw new Error(`Codex made no source changes after ${repo.repairAttempts} attempts. See ${repairLog}`, { cause: error });
+            previousAttempt = sanitizeRepairDiagnostics(result?.messageFile && fs.existsSync(result.messageFile)
+              ? fs.readFileSync(result.messageFile, 'utf8') : 'The previous repair returned no source changes.',
+            { env: environment, limit: 4096 });
+            log(`${repo.name}: Codex returned no edits; retrying within the repair limit`, 'yellow');
+          } while (repo.repairAttempts < maxRepairAttempts);
           const dependenciesChanged = assertRepairContract(repo, repo.contract);
           if (dependenciesChanged.npm) await installDependencies(repo);
           if (dependenciesChanged.cargo) {

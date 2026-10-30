@@ -129,12 +129,22 @@ Codex is instructed to fix the cause while preserving the intended behavior and
 validation checks. Repair uses workspace-write access; it cannot start another updater.
 The captured managed scope adds only its existing `.cache/atlas-build` storage and
 the controller's `.cache/atlas-runtime/runs` directory through Codex `--add-dir` flags,
-so repair can run the same managed checks. Source edits remain confined to the
+so repair can use reachable managed checks. Source edits remain confined to the
 isolated checkout; Dev state and local provider credentials stay outside these grants.
 Invalid cache roots stop repair before Codex starts.
 On Windows it prefers Codex's compatible native MXC sandbox, preserving the same
 workspace and approval boundaries. Codex retains its policy and compatibility
 fallback; the updater does not change saved sandbox settings.
+Codex receives closed stdin so it can begin from the supplied prompt. The managed
+supervisor keeps its separate liveness pipe and process containment.
+
+The captured failing command is the repair's reproduction evidence. A sandbox-only
+failure to run an optional focused check does not stop an evidence-supported source
+fix; Codex reports that verification as deferred to the updater. The updater runs
+the complete checks under its managed runtime before accepting any repair. If Codex
+returns no edits, the updater supplies its bounded, redacted final message to the
+next attempt. Empty attempts share the same two-attempt budget as failed fixes;
+exhaustion stops without publishing an unverified repair.
 
 After a change, the updater runs that repository's complete check sequence again.
 Dependency changes reinstall npm dependencies before checks. A changed Cargo manifest
