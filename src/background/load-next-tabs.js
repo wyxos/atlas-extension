@@ -2,6 +2,7 @@ import {
   loadNextTabsDefaultLimit,
   normalizeLoadNextTabsLimit,
 } from '../shared/load-next-tabs-messages.js';
+import { paceTabReload } from './tab-reload-pacing.js';
 
 export async function loadNextTabsFromActive({
   activeTabId = null,
@@ -9,6 +10,7 @@ export async function loadNextTabsFromActive({
   runtime = globalThis.chrome?.runtime,
   tabsApi = globalThis.chrome?.tabs,
   windowId = null,
+  wait,
 } = {}) {
   if (
     typeof tabsApi?.query !== 'function'
@@ -35,7 +37,7 @@ export async function loadNextTabsFromActive({
   let failed = 0;
   for (const tab of tabsToLoad) {
     try {
-      await reloadTab({ runtime, tabId: tab.id, tabsApi });
+      await paceTabReload({ tabsApi, wait }, () => reloadTab({ runtime, tabId: tab.id, tabsApi }));
       loadedTabIds.push(tab.id);
     } catch {
       failed += 1;

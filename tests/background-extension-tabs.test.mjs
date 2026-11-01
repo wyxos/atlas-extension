@@ -8,6 +8,7 @@ test('reload all action reloads loaded HTTP tabs and skips idle or browser pages
   const calls = [];
   const result = await reloadAllExtensionTabs({
     runtime: {},
+    wait: async (ms) => { assert.ok(ms > 0 && ms <= 2000); calls.push(['wait', 2000]); },
     tabsApi: {
       query(query, callback) {
         calls.push(['query', query]);
@@ -31,6 +32,7 @@ test('reload all action reloads loaded HTTP tabs and skips idle or browser pages
   assert.deepEqual(calls, [
     ['query', {}],
     ['reload', 61, {}],
+    ['wait', 2000],
     ['reload', 62, {}],
   ]);
 });

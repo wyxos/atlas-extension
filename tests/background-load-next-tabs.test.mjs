@@ -6,7 +6,7 @@ function fixture({ active = 2, count = 16, fail = -1 } = {}) {
   const runtime = {};
   const calls = [];
   const tabs = Array.from({ length: count }, (_, index) => ({ id: index + 1, index, active: index === active, discarded: index % 2 === 0, frozen: index % 2 === 1 }));
-  return { runtime, calls, tabs, tabsApi: {
+  return { runtime, calls, tabs, wait: async () => {}, tabsApi: {
     query(_query, cb) { cb([...tabs].reverse()); },
     update() { assert.fail('Focus must never change'); },
     reload(id, _options, cb) {
@@ -25,6 +25,18 @@ test('reloads the next ten siblings, including frozen/discarded tabs, without to
   assert.equal(result.activated, 0);
   assert.equal(result.restored, false);
   assert.equal(result.reloaded, 10);
+});
+
+test('waits two seconds between reload attempts, including failures', async () => {
+  const f = fixture({ fail: 5 });
+  const events = [];
+  const reload = f.tabsApi.reload;
+  f.tabsApi.reload = (id, options, callback) => { events.push(id); reload(id, options, callback); };
+  await assert.rejects(loadNextTabsFromActive({ ...f, limit: 3, wait: async (ms) => {
+    assert.ok(ms > 0 && ms <= 2000);
+    events.push(2000);
+  } }));
+  assert.deepEqual(events, [4, 2000, 5, 2000, 6]);
 });
 test('honors requested count and window', async () => {
   const f = fixture();
