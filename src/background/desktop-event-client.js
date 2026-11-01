@@ -1,4 +1,6 @@
 import { createDesktopContractError, isDesktopPairingRequiredError } from '../shared/desktop-contract.js';
+import { desktopCapabilities, hasDesktopCapability } from '../shared/desktop-capabilities.js';
+import { createRootTabOpener, validRootTabRequest } from './root-tab-opener.js';
 
 const reconnectDelaysMs = [1000, 2500, 5000, 10000, 30000];
 const downloadEventTypes = new Set([
@@ -19,6 +21,8 @@ export function createDesktopEventClient({
   onResyncRequired,
   onStatus,
   transport,
+  runtime = globalThis.chrome?.runtime,
+  tabsApi = globalThis.chrome?.tabs,
   clearIntervalImpl = globalThis.clearInterval,
   heartbeatIntervalMs = 20_000,
   now = () => new Date().toISOString(),
@@ -31,6 +35,8 @@ export function createDesktopEventClient({
   let reconnectTimer = null;
   let heartbeatTimer = null;
   let connectionGeneration = 0;
+  const rootTabs = createRootTabOpener({ runtime, tabsApi });
+  let rootTabsReady = false;
 
   async function start() {
     stopped = false;
@@ -74,6 +80,7 @@ export function createDesktopEventClient({
       }
 
       socket = new WebSocketImpl(websocketUrl);
+      rootTabsReady = false;
       bindSocket(socket, generation);
     } catch (error) {
       if (stopped || generation !== connectionGeneration) return;
@@ -133,6 +140,25 @@ export function createDesktopEventClient({
 
     if (frame.type === 'ready') {
       onCheckpoint?.({ eventSequence: sequence, lastEventAt: receivedAt });
+      if (!rootTabsReady && hasDesktopCapability(credentials, desktopCapabilities.browserRootTabs)) {
+        try {
+          socket.send(JSON.stringify({ type: 'browser.root_tabs.ready', version: 1 }));
+          rootTabsReady = true;
+        } catch { /* A disconnected socket cannot accept browser commands. */ }
+      }
+      return;
+    }
+
+    if (frame.type === 'browser.root_tab.open') {
+      // Private commands are never download events or resumable checkpoints.
+      if (!rootTabsReady || !validRootTabRequest(frame)) return;
+      const commandSocket = socket;
+      void rootTabs.open(frame, () => commandSocket === socket && generation === connectionGeneration && !stopped).then((opened) => {
+        if (commandSocket !== socket || generation !== connectionGeneration || stopped) return;
+        try {
+          commandSocket.send(JSON.stringify({ type: 'browser.root_tab.result', requestId: frame.requestId, opened }));
+        } catch { /* Never retry a tab creation after losing its acknowledgement. */ }
+      });
       return;
     }
 
