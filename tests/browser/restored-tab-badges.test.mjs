@@ -116,6 +116,47 @@ for (const width of [1280, 460]) {
       assert.deepEqual(fixture.unexpected, []);
       assert.deepEqual(errors, []);
     });
+
+  test(`Open anyway activates the tab directly after its source at ${width}px`,
+    { timeout: 45_000 }, async t => {
+      const context = await chromium.launchPersistentContext(path.join(root, `confirm-${width}`), {
+        channel: 'chromium', headless: true, viewport: { width, height: 1000 },
+        args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+      });
+      t.after(() => context.close());
+      const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+      const options = await context.newPage();
+      await options.goto(`chrome-extension://${new URL(worker.url()).hostname}/options.html`);
+      const connected = fixture.connected();
+      assert.equal((await options.evaluate(() => globalThis.chrome.runtime.sendMessage({
+        type: 'atlas-extension.desktop.pair',
+      }))).ok, true);
+      await connected;
+      const duplicate = await context.newPage();
+      await duplicate.goto(`${fixture.origin}/pages/3`);
+      const source = await context.newPage();
+      await source.goto(`${fixture.origin}/pages/a`);
+      const trailing = await context.newPage();
+      await trailing.goto(`${fixture.origin}/pages/4`);
+      await source.bringToFront();
+      await waitForBadge(source, 3, true);
+      await source.locator('#link-3').evaluate(anchor => anchor.removeAttribute('target'));
+      await source.locator('#link-3').click();
+      const confirm = source.getByRole('button', { name: 'Open anyway' });
+      await confirm.waitFor({ timeout: 5000 });
+      const [opened] = await Promise.all([
+        context.waitForEvent('page', { timeout: 5000 }),
+        confirm.click(),
+      ]);
+      await opened.waitForURL(`${fixture.origin}/pages/3`);
+      assert.equal(source.url(), `${fixture.origin}/pages/a`);
+      const tabs = await worker.evaluate(() => globalThis.chrome.tabs.query({ currentWindow: true }));
+      const sourceTab = tabs.find(tab => tab.url === source.url());
+      const activeTab = tabs.find(tab => tab.active);
+      assert.equal(activeTab.url, opened.url());
+      assert.equal(activeTab.index, sourceTab.index + 1);
+      assert.deepEqual(fixture.unexpected, []);
+    });
 }
 
 function restoredPage(context, url) {

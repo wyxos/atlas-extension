@@ -118,7 +118,7 @@ globalThis.chrome?.runtime?.onMessage?.addListener?.((message, sender, sendRespo
     return true;
   }
   if (message?.type === 'atlas-extension.open-referrer-url') {
-    return handleOpenReferrerUrlMessage(message, sendResponse);
+    return handleOpenReferrerUrlMessage(message, sender.tab, sendResponse);
   }
   if (message?.type === 'atlas-extension.download-close-intent') {
     void closeTabIntents.armCloseIntent({
@@ -395,7 +395,7 @@ function broadcastTabCounterChanges(windowIds) {
     windowIds,
   });
 }
-function handleOpenReferrerUrlMessage(message, sendResponse) {
+function handleOpenReferrerUrlMessage(message, sourceTab, sendResponse) {
   const url = normalizeHttpUrl(message.url);
   if (url === null) {
     sendResponse({
@@ -411,7 +411,16 @@ function handleOpenReferrerUrlMessage(message, sendResponse) {
     });
     return false;
   }
-  globalThis.chrome.tabs.create({ active: true, url }, () => {
+  if (!sourceTab) {
+    sendResponse({ error: 'The source tab is unavailable.', ok: false });
+    return false;
+  }
+  globalThis.chrome.tabs.create({
+    active: true,
+    index: sourceTab.index + 1,
+    url,
+    windowId: sourceTab.windowId,
+  }, () => {
     const error = globalThis.chrome?.runtime?.lastError?.message;
     sendResponse(error
       ? { error, ok: false }

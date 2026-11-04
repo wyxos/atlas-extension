@@ -105,7 +105,6 @@ const referrerOpenGuard = createReferrerOpenGuard({
   getAtlasState: (referrerUrl) => referrerBadges.getAtlasStateByReferrerUrl(referrerUrl),
   getCurrentPageUrl: () => window.location.href,
   getOpenCounts: () => openReferrerCounts,
-  navigate: (url) => window.location.assign(url),
   openInNewTab: (url) => void openReferrerInTabViaBackground({ url }).catch(() => showOperationError('Could not open the tab. Try again.')),
 });
 const contentInterests = createContentInterestReporter({

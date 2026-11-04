@@ -5,7 +5,7 @@ import { createReferrerOpenGuard } from '../src/content/referrer-open-guard.js';
 
 test('confirms before opening a reacted referrer', async () => {
   const confirmed = [];
-  const navigations = [];
+  const openedTabs = [];
   const event = createClickEvent('https://example.test/post#one');
   const guard = createReferrerOpenGuard({
     confirmOpen: (request) => {
@@ -16,14 +16,13 @@ test('confirms before opening a reacted referrer', async () => {
     getAtlasState: () => ({ reaction: { type: 'like' } }),
     getCurrentPageUrl: () => 'https://example.test/feed',
     getOpenCounts: () => ({}),
-    navigate: (url) => navigations.push(url),
-    openInNewTab: () => {},
+    openInNewTab: (url) => openedTabs.push(url),
   });
 
   assert.equal(await guard.handleEvent(event), true);
   assert.equal(event.defaultPrevented, true);
   assert.equal(confirmed[0].reason, 'reacted');
-  assert.deepEqual(navigations, ['https://example.test/post#one']);
+  assert.deepEqual(openedTabs, ['https://example.test/post#one']);
 });
 
 test('confirms before opening a referrer that is open elsewhere', async () => {
@@ -37,7 +36,6 @@ test('confirms before opening a referrer that is open elsewhere', async () => {
     getAtlasState: () => ({}),
     getCurrentPageUrl: () => 'https://example.test/feed',
     getOpenCounts: () => ({ 'https://example.test/post#one': 1 }),
-    navigate: () => {},
     openInNewTab: (url) => openedTabs.push(url),
   });
 
@@ -53,7 +51,6 @@ test('allows normal browser handling when a referrer has no guarded state', asyn
     getAtlasState: () => ({}),
     getCurrentPageUrl: () => 'https://example.test/feed',
     getOpenCounts: () => ({}),
-    navigate: () => {},
     openInNewTab: () => {},
   });
 

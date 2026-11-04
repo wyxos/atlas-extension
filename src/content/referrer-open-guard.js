@@ -6,7 +6,6 @@ export function createReferrerOpenGuard({
   getAtlasState,
   getCurrentPageUrl,
   getOpenCounts,
-  navigate,
   openInNewTab,
 }) {
   async function handleEvent(event) {
@@ -32,18 +31,13 @@ export function createReferrerOpenGuard({
     event.stopPropagation?.();
     event.stopImmediatePropagation?.();
 
-    const disposition = resolveDisposition(event, anchor);
-    const confirmed = await confirmOpen({ disposition, reason, url: referrerUrl });
+    const confirmed = await confirmOpen({ reason, url: referrerUrl });
 
     if (confirmed !== true) {
       return true;
     }
 
-    if (disposition === 'new-tab') {
-      openInNewTab(referrerUrl);
-    } else {
-      navigate(referrerUrl);
-    }
+    openInNewTab(referrerUrl);
 
     return true;
   }
@@ -68,21 +62,7 @@ function resolveAnchor(event) {
 
   const referrerHref = isElement(target) ? getAssetReferrerHref(target) : null;
 
-  return referrerHref === null ? null : { href: referrerHref, target: '' };
-}
-
-function resolveDisposition(event, anchor) {
-  if (
-    event?.button === 1
-    || event?.ctrlKey === true
-    || event?.metaKey === true
-    || event?.shiftKey === true
-    || String(anchor?.target ?? '').toLowerCase() === '_blank'
-  ) {
-    return 'new-tab';
-  }
-
-  return 'same-tab';
+  return referrerHref === null ? null : { href: referrerHref };
 }
 
 function isAnchor(value) {
