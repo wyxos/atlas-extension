@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { git } from '../scripts/smart-rebuild/repository.mjs';
-import { mainCheckout, prepareMainChanges } from '../scripts/smart-rebuild/main-changes.mjs';
+import { git, snapshot } from '../scripts/smart-rebuild/repository.mjs';
+import { codexMessage, mainCheckout, prepareMainChanges } from '../scripts/smart-rebuild/main-changes.mjs';
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-main-choice-'));
@@ -18,6 +18,24 @@ function fixture(t) {
   fs.writeFileSync(path.join(root, 'source.txt'), 'updated');
   return { root, repos: [{ kind: 'extension', name: 'Extension', root }], stateDirectory: path.join(root, 'state'), log: () => {} };
 }
+
+test('commit review accepts an approval with a message and an empty reason', (t) => {
+  const f = fixture(t);
+  assert.equal(codexMessage(f.repos[0], snapshot(f.root), f.stateDirectory,
+    () => ({ proceed: true, message: 'fix: improve source', reason: '' })), 'fix: improve source');
+});
+
+test('commit review stops on refusals and malformed approvals', (t) => {
+  const f = fixture(t);
+  const initial = snapshot(f.root);
+  const review = result => () => result;
+  assert.throws(() => codexMessage(f.repos[0], initial, f.stateDirectory,
+    review({ proceed: false, message: '', reason: 'Evidence is insufficient.' })), /Evidence is insufficient/);
+  assert.throws(() => codexMessage(f.repos[0], initial, f.stateDirectory,
+    review({ proceed: true, message: ' ', reason: '' })), /empty commit message/);
+  assert.throws(() => codexMessage(f.repos[0], initial, f.stateDirectory,
+    review({ proceed: true, message: 'fix: source' })), /invalid response/);
+});
 
 test('choice skips dirty main without reviewing or changing staging', async (t) => {
   const f = fixture(t);
