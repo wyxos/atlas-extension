@@ -177,7 +177,10 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
       appendLogFile(logFile, `${repo.name}: resolving dependencies (no committed lockfile)\n`);
       display.status('resolving dependencies');
     }
-      await runFrontend('pwsh.exe', ['-NoProfile', '-Command', `& npm.cmd ${install} --no-audit --no-fund --prefer-offline; exit $LASTEXITCODE`], repo.snapshot);
+    // Unlocked resolution must revalidate metadata: stale cached package lists
+    // can disagree about versions that are already available in the registry.
+    const cacheMode = install === 'ci' ? '--prefer-offline' : '--prefer-online';
+    await runFrontend('pwsh.exe', ['-NoProfile', '-Command', `& npm.cmd ${install} --no-audit --no-fund ${cacheMode}; exit $LASTEXITCODE`], repo.snapshot);
   };
   const saveRepair = async (repo) => {
     if (!repo.pendingRepair) return;

@@ -10,6 +10,23 @@ import { canRepairFailure, cargoWorkspaceManifests } from '../scripts/smart-rebu
 const scriptName = args => /npm\.cmd run ([^ ;]+)/.exec(args.join(' '))?.[1];
 const failure = (name, args) => new CommandFailure(name, args, 1, null, 'AssertionError: synthetic regression');
 
+test('unlocked installs refresh metadata while locked installs use the cache', async t => {
+  const f = fixture(t);
+  const desktop = f.repos[1];
+  fs.writeFileSync(path.join(desktop.root, 'package-lock.json'), '{}');
+  git(desktop.root, ['add', 'package-lock.json']);
+  git(desktop.root, ['commit', '-m', 'add lockfile']);
+  const installs = [];
+  await runIsolatedUpdate({ ...f, execute: async (name, args, options) => {
+    const commandLine = args.join(' ');
+    if (/npm\.cmd (?:install|ci) /.test(commandLine)) installs.push(commandLine);
+    return f.execute(name, args, options);
+  } });
+  assert.equal(installs.length, 2);
+  assert.match(installs[0], /npm\.cmd install .*--prefer-online/);
+  assert.match(installs[1], /npm\.cmd ci .*--prefer-offline/);
+});
+
 test('failed Rust timing stays with its attempt and retry never borrows the previous report', async t => {
   const f = fixture(t);
   let attempts = 0;

@@ -258,8 +258,9 @@ resource mode; older controllers may serialize these commands until updated.
 Snapshot Git operations run together in one supervised process per repository;
 provider snapshots share one supervised batch. Each checkout still receives only
 its captured commit and an independent Git object store.
-Dependency installation uses npm's verified download cache with `--prefer-offline`;
-missing artifacts are fetched normally and installation still runs in each snapshot.
+Lockfile-based installs use npm's verified download cache with `--prefer-offline`.
+Installs without a committed lockfile use `--prefer-online` to refresh registry
+metadata before resolving dependencies. Both still install in each snapshot.
 
 Completed and failed steps write `updater-timings.json` beside the detailed update
 log, including retries and scope cleanup. The existing **run Rust tests** line
