@@ -12,7 +12,7 @@ import { prepareProviderTestSnapshots } from './provider-test-snapshots.mjs';
 import { runCapturedSnapshots } from './captured-snapshots.mjs';
 import { repairSnapshot, sanitizeRepairDiagnostics } from './repair.mjs';
 import { publishRepair } from './repair-publication.mjs';
-import { captureRepairContract, assertRepairContract, canRepairFailure, cargoWorkspaceManifests } from './repair-policy.mjs';
+import { captureRepairContract, assertRepairContract, canRepairFailure, cargoWorkspaceManifests, fixtureNetworkFailure, fixtureStorageFailure } from './repair-policy.mjs';
 import { buildPlan } from './build-plan.mjs';
 import { updateTimings } from './timings.mjs';
 import { readRustTestTimings } from './rust-test-timings.mjs';
@@ -369,7 +369,10 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
           completed = repo.checkStart;
           continue;
         }
-        throw new Error(`${failureTitle}: ${error.message}`, { cause: caught });
+        const detail = fixtureNetworkFailure(error)
+          ? 'Synthetic model fixture download failed after retries. Check the configured build network and retry.'
+          : fixtureStorageFailure(error) ? 'Synthetic model fixture storage is unavailable. Check storage capacity and access, then retry.' : error.message;
+        throw new Error(`${failureTitle}: ${detail}`, { cause: caught });
       } finally { clearInterval(timer); }
       completed++;
       display.done();

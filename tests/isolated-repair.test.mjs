@@ -10,6 +10,13 @@ import { canRepairFailure, cargoWorkspaceManifests } from '../scripts/smart-rebu
 const scriptName = args => /npm\.cmd run ([^ ;]+)/.exec(args.join(' '))?.[1];
 const failure = (name, args) => new CommandFailure(name, args, 1, null, 'AssertionError: synthetic regression');
 
+test('model fixture network failures do not start source repair', () => {
+  const diagnostic = '{"category":"synthetic_model_test_failed","reason":"asset_unavailable"}';
+  assert.equal(canRepairFailure(new CommandFailure('npm', ['run', 'test:rust'], 1, null, diagnostic)), false);
+  const storage = '{"category":"synthetic_model_test_failed","reason":"asset_storage_unavailable"}';
+  assert.equal(canRepairFailure(new CommandFailure('npm', ['run', 'test:rust'], 1, null, storage)), false);
+});
+
 test('unlocked installs refresh metadata while locked installs use the cache', async t => {
   const f = fixture(t);
   const desktop = f.repos[1];
@@ -25,6 +32,17 @@ test('unlocked installs refresh metadata while locked installs use the cache', a
   assert.equal(installs.length, 2);
   assert.match(installs[0], /npm\.cmd install .*--prefer-online/);
   assert.match(installs[1], /npm\.cmd ci .*--prefer-offline/);
+});
+
+test('model fixture network failure reports its cause without running Codex', async t => {
+  const f = fixture(t);
+  let repairs = 0;
+  await assert.rejects(runIsolatedUpdate({ ...f, execute: async (name, args, options) => {
+    if (scriptName(args) === 'test:rust') throw new CommandFailure(name, args, 1, null,
+      '{"category":"synthetic_model_test_failed","reason":"asset_unavailable"}');
+    return f.execute(name, args, options);
+  }, repair: async () => { repairs++; } }), /Synthetic model fixture download failed after retries/);
+  assert.equal(repairs, 0);
 });
 
 test('failed Rust timing stays with its attempt and retry never borrows the previous report', async t => {

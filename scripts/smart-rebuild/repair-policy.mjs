@@ -70,12 +70,23 @@ export function assertRepairContract(repo, original) {
     cargo: current.cargoManifests !== original.cargoManifests };
 }
 
+export function fixtureNetworkFailure(error) {
+  return /^\{"category":"synthetic_model_test_failed","reason":"(?:asset_unavailable|asset_range_unavailable)"\}\r?$/m.test(error.diagnostics ?? '');
+}
+
+export function fixtureStorageFailure(error) {
+  return /^\{"category":"synthetic_model_test_failed","reason":"asset_storage_unavailable"\}\r?$/m.test(error.diagnostics ?? '');
+}
+
 export function canRepairFailure(error) {
   if (!(error.exitCode > 0) || error.signal) return false;
   // A broker can end during a long command; its failed post-command checkpoint
   // is infrastructure failure even when every Rust assertion passed. Source
   // repair cannot restore that scope's leases or authenticate a replacement.
   const diagnostics = error.diagnostics ?? '';
+  // Fixture downloads fail before Rust tests run; source edits cannot repair
+  // a remote asset or network outage and must not consume Codex attempts.
+  if (fixtureNetworkFailure(error) || fixtureStorageFailure(error)) return false;
   if (/^(?:Error: )?External command resource mode is invalid\.\r?$/m.test(diagnostics)) return false;
   // A private AppContainer manager pipe cannot be repaired by changing captured
   // application source. Keep these fixed startup/context categories out of repair.
