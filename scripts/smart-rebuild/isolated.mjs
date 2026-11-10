@@ -232,6 +232,20 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
     const labels = { check: 'validate', ...desktopCheckLabels };
     repo.checkStart = steps.length;
     repo.repairAttempts = 0;
+    if (repo.kind === 'desktop') steps.push({ title: 'Desktop: format Rust source', repo, repairable: true, action: async () => {
+      const formatter = 'scripts/format-rust.mjs';
+      if (!fs.existsSync(path.join(repo.snapshot, formatter))) return;
+      const before = snapshot(repo.snapshot);
+      await runFrontend(process.execPath, [formatter], repo.snapshot);
+      const after = snapshot(repo.snapshot);
+      if (after.head !== before.head || after.index !== before.index) {
+        throw new Error('Rust formatter changed Git history or staging.');
+      }
+      if (after.tree === before.tree) return;
+      assertRepairContract(repo, repo.contract);
+      repo.pendingRepair = after.tree === repo.tree ? undefined : after.tree;
+      log('Desktop: repaired Rust formatting in the captured checkout', 'blue');
+    } });
     for (const check of checks) {
       const step = { title: `${repo.name}: ${labels[check]}`, repo,
       repairable: !check.startsWith('prepare:'), action: async () => {
@@ -336,7 +350,10 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
             log(`${repo.name}: starting Codex repair ${repo.repairAttempts}/${maxRepairAttempts}`, 'yellow');
             const before = snapshot(repo.snapshot);
             const repairLog = path.join(path.dirname(logFile), `repair-${repo.kind}-${repo.repairAttempts}.log`);
-            const result = await repair({ repo, failure: { ...error, step: failureTitle, previousAttempt }, execute,
+            const repairFailures = failures?.length > 1 ? failures.map(({ check, error }) => ({
+              ...error, step: `${repo.name}: ${desktopCheckLabels[check]}`,
+            })) : undefined;
+            const result = await repair({ repo, failure: { ...error, step: failureTitle, failures: repairFailures, previousAttempt }, execute,
               env: { ...environment, ATLAS_UPDATER_REPAIR_ACTIVE: '1' }, logFile: repairLog,
               status: (message) => log(message, 'blue') });
             const after = snapshot(repo.snapshot);

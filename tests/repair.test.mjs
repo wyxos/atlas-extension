@@ -48,7 +48,7 @@ test('repair uses tool-enabled Codex in the isolated checkout with configured mo
       assert.ok(prompt.includes('independently rerun every applicable check'));
       assert.ok(prompt.includes('Never inspect installed Stable data'));
       assert.ok(prompt.includes('inherited managed runtime'));
-      assert.ok(prompt.includes('updater has already reproduced the failure'));
+      assert.ok(prompt.includes('updater has already reproduced each reported failure'));
       assert.ok(prompt.includes('A blocked optional check alone is not a reason to return without edits'));
       assert.ok(prompt.includes('Do not invent a fix when the evidence is insufficient'));
       assert.equal(args.join(' ').includes('AssertionError'), false);
@@ -107,6 +107,28 @@ test('repair input, diagnostic output and final message redact credentials witho
   assert.equal(fs.readFileSync(options.logFile, 'utf8').includes('synthetic-environment-key'), false);
   assert.equal(fs.readFileSync(options.logFile, 'utf8').includes('synthetic-password'), false);
   assert.equal(fs.readFileSync(result.messageFile, 'utf8').includes('synthetic-environment-key'), false);
+});
+
+test('repair prompt includes and independently redacts each simultaneous check failure', async (t) => {
+  const options = fixture(t);
+  options.env.OPENAI_API_KEY = 'synthetic-aggregate-secret';
+  options.failure.failures = [
+    { step: 'Desktop: run frontend tests', command: 'npm.cmd', args: ['run', 'test:unit'],
+      exitCode: 1, diagnostics: 'x'.repeat(40_000) + '\nAssertionError: frontend failure' },
+    { step: 'Desktop: check Rust code', command: 'npm.cmd', args: ['run', 'lint:rust'],
+      exitCode: 1, diagnostics: 'error: native failure synthetic-aggregate-secret' },
+  ];
+  await repairSnapshot({ ...options, execute: async (_executable, _args, settings) => {
+    const prompt = fs.readFileSync(path.join(settings.cwd, '.git', 'atlas-repair-request.txt'), 'utf8');
+    const context = JSON.parse(prompt.split('<failure_context>\n')[1].split('\n</failure_context>')[0]);
+    assert.equal(context.failures.length, 2);
+    assert.equal(context.failures[0].step, 'Desktop: run frontend tests');
+    assert.match(context.failures[0].diagnostics, /AssertionError: frontend failure$/);
+    assert.ok(Buffer.byteLength(context.failures[0].diagnostics) <= 32 * 1024);
+    assert.deepEqual(context.failures[1], { step: 'Desktop: check Rust code', command: 'npm.cmd',
+      args: ['run', 'lint:rust'], exitCode: '1', diagnostics: 'error: native failure [redacted]' });
+    assert.equal(prompt.includes('synthetic-aggregate-secret'), false);
+  } });
 });
 
 test('repair grants managed checks their cache roots without granting source or updater workspaces', async (t) => {

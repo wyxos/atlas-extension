@@ -122,9 +122,15 @@ responsibility of the committed changes.
 
 ## Automatic repair
 
+Before each Desktop validation pass, the updater runs the captured Rust formatter
+in the isolated checkout. Formatting edits use zero Codex attempts and are saved
+only after the full validation sequence passes. Rust lint still checks formatting.
+
 Failed code validation or Extension compilation starts Codex automatically in the
 isolated checkout, using the configured Codex CLI and model. The updater supplies
-the failed command's diagnostics and allows up to two repair attempts per repository.
+diagnostics from all repairable commands that failed in the same validation pass
+and allows up to two Codex attempts per repository. An infrastructure failure
+still stops source repair.
 Codex is instructed to fix the cause while preserving the intended behavior and
 validation checks. Repair uses workspace-write access; it cannot start another updater.
 The captured managed scope adds only its existing `.cache/atlas-build` storage and
@@ -138,7 +144,7 @@ fallback; the updater does not change saved sandbox settings.
 Codex receives closed stdin so it can begin from the supplied prompt. The managed
 supervisor keeps its separate liveness pipe and process containment.
 
-The captured failing command is the repair's reproduction evidence. A sandbox-only
+The captured command failures are the repair's reproduction evidence. A sandbox-only
 failure to run an optional focused check does not stop an evidence-supported source
 fix; Codex reports that verification as deferred to the updater. The updater runs
 the complete checks under its managed runtime before accepting any repair. If Codex
