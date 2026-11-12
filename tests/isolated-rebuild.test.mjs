@@ -15,6 +15,7 @@ function fixture(t, releaseCheck) {
     git(directory, ['init', '-b', 'main']);
     git(directory, ['config', 'user.email', 'test@example.invalid']);
     git(directory, ['config', 'user.name', 'Test']);
+    fs.writeFileSync(path.join(directory, 'package.json'), JSON.stringify({ scripts: { check: 'node test.mjs' } }));
     fs.writeFileSync(path.join(directory, 'package-lock.json'), '{}');
     fs.mkdirSync(path.join(directory, 'src-tauri'));
     fs.writeFileSync(path.join(directory, 'src-tauri', 'placeholder'), 'tracked');

@@ -14,6 +14,55 @@ const deferred = () => {
   return { promise, resolve };
 };
 
+test('current Desktop validates source and builds the renderer before installing', async t => {
+  const f = fixture(t);
+  const desktop = f.repos.find(repo => repo.kind === 'desktop');
+  const manifest = path.join(desktop.root, 'package.json');
+  const pkg = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+  pkg.scripts['build:desktop:dev'] = 'node vite-build.mjs';
+  fs.writeFileSync(manifest, JSON.stringify(pkg));
+  git(desktop.root, ['add', 'package.json']);
+  git(desktop.root, ['commit', '-m', 'Separate source check and renderer build']);
+
+  const sourceStarted = deferred();
+  const bundleStarted = deferred();
+  const finishBundle = deferred();
+  const desktopCalls = [];
+  let installed = false;
+  const execution = runIsolatedUpdate({ ...f,
+    execute: async (name, args, options) => {
+      const script = scriptName(args);
+      if (script && path.basename(options.cwd) === 'desktop') {
+        assert.notEqual(options.cwd, desktop.root);
+        desktopCalls.push([script, options.frontendOnly]);
+        if (script === 'check') sourceStarted.resolve();
+        if (script === 'build:desktop:dev') {
+          bundleStarted.resolve();
+          await finishBundle.promise;
+        }
+      }
+      if (script === 'check' && path.basename(options.cwd) === 'extension') {
+        assert.equal(options.frontendOnly, true);
+      }
+      return f.execute(name, args, options);
+    }, buildOverride: async (repo, plans) => {
+      if (repo.kind === 'desktop') installed = true;
+      return f.buildOverride(repo, plans);
+    },
+  });
+  await Promise.race([
+    Promise.all([sourceStarted.promise, bundleStarted.promise]),
+    execution.then(() => assert.fail('Desktop installation started without both validation gates')),
+  ]);
+  assert.equal(installed, false);
+  finishBundle.resolve();
+  await execution;
+  assert.equal(installed, true);
+  assert.deepEqual(desktopCalls.sort(([left], [right]) => left.localeCompare(right)),
+    [['build:desktop:dev', true], ['check', false]]);
+  assert.doesNotMatch(fs.readFileSync(f.logFile, 'utf8'), /prepare provider test snapshots/);
+});
+
 test('actual updater overlaps native checks with frontend tests and gates the installer on both', async t => {
   const f = fixture(t);
   const nativeFinished = deferred();

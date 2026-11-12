@@ -91,17 +91,14 @@ Desktop before rerunning the updater.
    delegates removal of temporary source and dependencies to the storage manager.
    Cleanup waits for native leases to end; closing the updater scope can leave
    snapshots protected by surviving child processes for later managed recovery.
-5. Before Desktop checks, resolve its external provider test sources beside the
-   original Desktop checkout (or through `ATLAS_TEST_PROVIDER_SOURCES`), capture
-   their committed main revisions, and copy them into the managed temporary
-   workspace. Rust tests receive an explicit mapping to these frozen snapshots.
-   Uncommitted provider edits are excluded; missing sources or committed manifests
-   fail before the checks. These are test fixtures only and are never bundled in
-   Desktop. Older Desktop revisions without external test sources and
-   Extension-only updates require no provider snapshots. Run repository checks there. Desktop uses development frontend validation in
-   place of the production frontend check. Build Extension stable output; build
-   Desktop with the existing NSIS installer, graceful shutdown and silent install.
-   Desktop's `EXTENSION_SOURCE` always points to the captured Extension snapshot.
+5. Run validation in the captured checkouts. Desktop runs `npm run check` for
+   source validation and `npm run build:desktop:dev` to build and verify the web
+   bundle. Both gates must pass before building the NSIS installer. Captured
+   Desktop revisions with the older test commands retain their original
+   validation and receive frozen provider test sources when required. Desktop's
+   `EXTENSION_SOURCE` points to the captured Extension snapshot. Build Extension
+   stable output and install Desktop through the existing graceful shutdown and
+   silent install flow.
 6. Publish Extension to the existing `dist\atlas-extension-stable-validation`
    directory only after a successful build and verified copy. Sibling staging and
    backup directories recover an interrupted replacement. Reload the browser
@@ -269,8 +266,8 @@ Installs without a committed lockfile use `--prefer-online` to refresh registry
 metadata before resolving dependencies. Both still install in each snapshot.
 
 Completed and failed steps write `updater-timings.json` beside the detailed update
-log, including retries and scope cleanup. The existing **run Rust tests** line
-keeps its total duration. Additional lines show measured Cargo test compilation, test
+log, including retries and scope cleanup. Captured Desktop revisions that run the
+older Rust test suite retain its total duration. Additional lines show measured Cargo test compilation, test
 execution, setup and cleanup, and remaining runner overhead or unassigned time.
 Execution includes any compilation performed by Rust's documentation tests.
 Setup includes preparing the disposable database engine and building its test
