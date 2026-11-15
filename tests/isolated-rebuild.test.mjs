@@ -6,7 +6,7 @@ import path from 'node:path';
 import { git } from '../scripts/smart-rebuild/repository.mjs';
 import { command, runIsolatedUpdate, publishExtension, recoverPublication, removeWorkspace, isolatedBuildEnvironment } from '../scripts/smart-rebuild/isolated.mjs';
 
-function fixture(t, releaseCheck) {
+function fixture(t, releaseCheck, separateDesktopChecks = false) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-isolation-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const repos = ['extension', 'desktop'].map((kind) => {
@@ -15,7 +15,9 @@ function fixture(t, releaseCheck) {
     git(directory, ['init', '-b', 'main']);
     git(directory, ['config', 'user.email', 'test@example.invalid']);
     git(directory, ['config', 'user.name', 'Test']);
-    fs.writeFileSync(path.join(directory, 'package.json'), JSON.stringify({ scripts: { check: 'node test.mjs' } }));
+    const scripts = { check: 'node test.mjs' };
+    if (kind === 'desktop' && separateDesktopChecks) scripts['build:desktop:dev'] = 'node renderer.mjs';
+    fs.writeFileSync(path.join(directory, 'package.json'), JSON.stringify({ scripts }));
     fs.writeFileSync(path.join(directory, 'package-lock.json'), '{}');
     fs.mkdirSync(path.join(directory, 'src-tauri'));
     fs.writeFileSync(path.join(directory, 'src-tauri', 'placeholder'), 'tracked');
@@ -135,7 +137,7 @@ test('installer and actual deferred reopen details attach to their existing stag
 });
 
 test('installer command carries an explicit timing destination across nested runtime artifact directories', async t => {
-  const f = fixture(t);
+  const f = fixture(t, undefined, true);
   fs.mkdirSync(f.stateDirectory);
   const reopen = path.join(f.stateDirectory, 'reopen.json');
   const target = path.join(f.root, 'target');
@@ -149,6 +151,9 @@ test('installer command carries an explicit timing destination across nested run
         await f.buildOverride(repo, [{ snapshot: path.join(path.dirname(options.cwd), 'extension') }]);
         if (kind === 'desktop') {
           called = true;
+          const proof = JSON.parse(options.env.ATLAS_BUILD_VALIDATED_SOURCE);
+          assert.equal(proof.checkout, fs.realpathSync.native(options.cwd));
+          assert.equal(proof.head, git(options.cwd, ['rev-parse', 'HEAD']));
           assert.equal(options.env.ATLAS_INSTALLER_TIMING_DIRECTORY, f.stateDirectory);
           // runtime:external changes ATLAS_ARTIFACT_DIR to a child run; the
           // dedicated destination must still point at the parent updater log.

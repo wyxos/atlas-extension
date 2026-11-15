@@ -261,6 +261,8 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
       const step = { title: 'Desktop: run frontend and native checks', repo, validationGroup: true, repairable: true,
         action: async () => {
           step.rustTests = undefined;
+          repo.validatedTree = undefined;
+          const sourceTree = separateDesktopChecks ? snapshot(repo.snapshot).tree : undefined;
           await runDesktopCheckBranches(async check => {
             const title = `${repo.name}: ${labels[check]}`;
             const started = performance.now();
@@ -271,6 +273,7 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
             log(`  OK  ${labels[check]} (${Math.round((performance.now() - started) / 1000)}s)`, 'green');
           }, separateDesktopChecks);
           await saveRepair(repo);
+          repo.validatedTree = sourceTree;
         } };
       steps.push(step);
     }
@@ -286,8 +289,12 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
       // are explicitly the captured checkout, never the live source tree.
       const scriptRoot = repo.kind === 'desktop' ? repo.root : repo.snapshot;
       const parameters = repo.kind === 'desktop' ? ['-RepositoryRoot', repo.snapshot] : [];
+      const validatedSource = repo.kind === 'desktop' && repo.validatedTree
+        && git(repo.snapshot, ['rev-parse', 'HEAD^{tree}']) === repo.validatedTree
+        ? JSON.stringify({ checkout: fs.realpathSync.native(repo.snapshot), head: repo.head }) : undefined;
       await run('pwsh.exe', ['-NoProfile', '-File', path.join(scriptRoot, 'scripts', script), ...parameters], repo.snapshot,
-        repo.kind === 'desktop' ? { env: { ...environment, ATLAS_INSTALLER_TIMING_DIRECTORY: installerDirectory } } : { frontendOnly: true });
+        repo.kind === 'desktop' ? { env: { ...environment, ATLAS_INSTALLER_TIMING_DIRECTORY: installerDirectory,
+          ...(validatedSource ? { ATLAS_BUILD_VALIDATED_SOURCE: validatedSource } : {}) } } : { frontendOnly: true });
       if (repo.kind === 'extension') await saveRepair(repo);
       if (repo.kind === 'desktop') {
         const receipt = environment.ATLAS_BUILD_REOPEN_REQUEST;
