@@ -8,8 +8,19 @@ export function requestDesktopReconnect(runtime = globalThis.chrome?.runtime) {
   return sendDesktopMessage({ type: desktopMessageTypes.reconnect }, runtime);
 }
 
-export function requestDesktopPairing(runtime = globalThis.chrome?.runtime) {
-  return sendDesktopMessage({ type: desktopMessageTypes.pair }, runtime);
+export function requestDesktopPairing(runtime = globalThis.chrome?.runtime, connectionName) {
+  return sendDesktopMessage({
+    type: desktopMessageTypes.pair,
+    ...(connectionName === undefined ? {} : { connectionName }),
+  }, runtime);
+}
+
+export function refreshDesktopConnectionName(runtime = globalThis.chrome?.runtime) {
+  return sendDesktopMessage({ type: desktopMessageTypes.refreshConnectionName }, runtime);
+}
+
+export function renameDesktopConnection(connectionName, runtime = globalThis.chrome?.runtime) {
+  return sendDesktopMessage({ type: desktopMessageTypes.renameConnection, connectionName }, runtime);
 }
 
 export function cancelDesktopPairing(runtime = globalThis.chrome?.runtime) {

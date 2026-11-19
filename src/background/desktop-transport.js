@@ -2,6 +2,7 @@ import {
   assertDesktopChannel,
   assertDesktopProtocol,
   createDesktopContractError,
+  defaultDesktopConnectionName,
   desktopBaseForChannel,
   resolveExtensionChannel,
 } from '../shared/desktop-contract.js';
@@ -37,7 +38,7 @@ export function createDesktopTransport(options = {}) {
       authenticated: false,
       body: {
         browser: detectBrowser(),
-        client_name: 'Atlas Extension',
+        client_name: requestOptions.connectionName ?? defaultDesktopConnectionName,
         expected_channel: channel,
         extension_origin: resolveExtensionOrigin(runtime),
         extension_version: runtime?.getManifest?.()?.version ?? 'unknown',
@@ -45,6 +46,13 @@ export function createDesktopTransport(options = {}) {
       method: 'POST',
       signal: requestOptions.signal,
       timeoutMs: requestOptions.timeoutMs ?? pairingRequestTimeoutMs,
+    });
+  }
+
+  function connectionName(credentials, name) {
+    return request(`/v1/pairings/${encodeURIComponent(credentials.clientId)}`, {
+      credentials,
+      ...(name === undefined ? { method: 'GET' } : { method: 'PUT', body: { client_name: name } }),
     });
   }
 
@@ -273,6 +281,7 @@ export function createDesktopTransport(options = {}) {
     assetStatuses,
     baseUrl,
     channel,
+    connectionName,
     deleteFile,
     diagnosticProbe,
     eventTicket,

@@ -8,6 +8,7 @@ export const desktopCapabilities = Object.freeze({
   backgroundTabOpen: 'background-tab-open-v1',
   browserRootTabs: 'browser-root-tabs-v1',
   browserAuthenticatedDownload: 'browser-authenticated-download-v1',
+  pairingName: 'pairing-name-v1',
 });
 
 export const requiredDesktopCapabilities = Object.freeze([

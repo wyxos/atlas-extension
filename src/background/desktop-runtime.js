@@ -2,6 +2,7 @@ import {
   createDesktopContractError,
   desktopMessageTypes,
   isDesktopPairingRequiredError,
+  normalizeDesktopConnectionName,
   serializeDesktopError,
 } from '../shared/desktop-contract.js';
 import {
@@ -16,7 +17,6 @@ import {
   loadDesktopConnectionState,
   patchDesktopConnectionState,
   publicDesktopDiagnostics,
-  saveDesktopConnectionState,
 } from './desktop-connection-state.js';
 import { createDesktopEventClient } from './desktop-event-client.js';
 import {
@@ -35,6 +35,28 @@ export function createDesktopRuntime(options = {}) {
   let pairingController = null;
   let reconnectPromise = null;
   let eventGeneration = 0;
+  let connectionChange = null;
+  let connectionChangeRevision = 0;
+
+  const pair = (name) => runConnectionChange('pair', () => performPair(name));
+  const unpair = () => runConnectionChange('unpair', performUnpair);
+  const renameConnection = (name) => runConnectionChange('rename', () => performRename(name));
+
+  async function runConnectionChange(action, callback) {
+    if (connectionChange === 'pair') {
+      throw createDesktopContractError('PAIRING_PENDING', 'A Desktop pairing request is already pending.', true);
+    }
+    if (connectionChange !== null) {
+      throw createDesktopContractError('CONNECTION_BUSY', 'A connection change is already in progress.', true);
+    }
+    connectionChange = action;
+    connectionChangeRevision += 1;
+    try {
+      return await callback();
+    } finally {
+      connectionChange = null;
+    }
+  }
 
   async function initialize() {
     try {
@@ -104,16 +126,19 @@ export function createDesktopRuntime(options = {}) {
     }
   }
 
-  async function pair() {
-    if (pairingController !== null) {
-      throw createDesktopContractError('PAIRING_PENDING', 'A Desktop pairing request is already pending.', true);
-    }
-
+  async function performPair(name) {
+    const connectionName = name === undefined ? undefined : normalizeDesktopConnectionName(name);
     pairingController = new globalThis.AbortController();
-    await patchDesktopConnectionState({ pairingPending: true }, storage);
 
     try {
-      const result = await transport.pair({ signal: pairingController.signal });
+      const state = await patchDesktopConnectionState({
+        pairingPending: true,
+        ...(connectionName === undefined ? {} : { connectionName }),
+      }, storage);
+      const result = await transport.pair({
+        connectionName: state.connectionName,
+        signal: pairingController.signal,
+      });
       const clientId = String(result?.client_id ?? '').trim();
       const clientToken = String(result?.client_token ?? '').trim();
 
@@ -121,8 +146,7 @@ export function createDesktopRuntime(options = {}) {
         throw createDesktopContractError('INVALID_PAIRING_RESPONSE', 'Atlas Desktop returned invalid pairing credentials.', false);
       }
 
-      await saveDesktopConnectionState({
-        ...(await loadDesktopConnectionState(storage)),
+      await patchDesktopConnectionState({
         channel: transport.channel,
         clientId,
         clientToken,
@@ -154,7 +178,7 @@ export function createDesktopRuntime(options = {}) {
     return diagnostics();
   }
 
-  async function unpair() {
+  async function performUnpair() {
     const state = await loadDesktopConnectionState(storage);
 
     if (hasDesktopClientCredentials(state)) {
@@ -171,6 +195,41 @@ export function createDesktopRuntime(options = {}) {
     const nextState = await clearDesktopClientCredentials(storage);
     options.onResyncRequired?.();
     return publicDesktopDiagnostics(nextState, runtime);
+  }
+
+  async function refreshConnectionName() {
+    const revision = connectionChangeRevision;
+    const state = await loadDesktopConnectionState(storage);
+    if (connectionChange !== null || !hasDesktopClientCredentials(state)
+      || !hasDesktopCapability(state, desktopCapabilities.pairingName)) {
+      return { connectionName: state.connectionName };
+    }
+
+    const result = await transport.connectionName(state);
+    const connectionName = normalizeDesktopConnectionName(result?.client_name);
+    // A read started before a rename or replacement pairing must not restore its old name.
+    const next = await patchDesktopConnectionState((current) => (
+      revision === connectionChangeRevision
+      && current.clientId === state.clientId && current.clientToken === state.clientToken
+      && current.connectionName === state.connectionName && current.connectionName !== connectionName
+        ? { connectionName }
+        : null
+    ), storage);
+    return { connectionName: next.connectionName };
+  }
+
+  async function performRename(name) {
+    let connectionName = normalizeDesktopConnectionName(name);
+    const state = await loadDesktopConnectionState(storage);
+    if (hasDesktopClientCredentials(state)) {
+      if (!hasDesktopCapability(state, desktopCapabilities.pairingName)) {
+        throw createDesktopContractError('DESKTOP_CAPABILITY_REQUIRED', 'Update Atlas Desktop to rename this connection.');
+      }
+      const result = await transport.connectionName(state, connectionName);
+      connectionName = normalizeDesktopConnectionName(result?.client_name);
+    }
+    const next = await patchDesktopConnectionState({ connectionName }, storage);
+    return publicDesktopDiagnostics(next, runtime);
   }
 
   async function diagnostics() {
@@ -294,8 +353,10 @@ export function createDesktopRuntime(options = {}) {
         message.siteDomain,
         message.placement,
       ),
-      [desktopMessageTypes.pair]: pair,
+      [desktopMessageTypes.pair]: () => pair(message.connectionName),
       [desktopMessageTypes.reconnect]: reconnect,
+      [desktopMessageTypes.refreshConnectionName]: refreshConnectionName,
+      [desktopMessageTypes.renameConnection]: () => renameConnection(message.connectionName),
       [desktopMessageTypes.unpair]: unpair,
     };
     const handler = handlers[message?.type];

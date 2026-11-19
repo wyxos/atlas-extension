@@ -1,4 +1,5 @@
 export const desktopProtocolVersion = 1;
+export const defaultDesktopConnectionName = 'Atlas Extension';
 
 export const desktopChannels = Object.freeze({
   dev: 'dev',
@@ -20,9 +21,25 @@ export const desktopMessageTypes = Object.freeze({
   updateWidgetPlacement: 'atlas-extension.desktop.update-widget-placement',
   pair: 'atlas-extension.desktop.pair',
   reconnect: 'atlas-extension.desktop.reconnect',
+  refreshConnectionName: 'atlas-extension.desktop.refresh-connection-name',
+  renameConnection: 'atlas-extension.desktop.rename-connection',
   resyncRequired: 'atlas-extension.desktop.resync-required',
   unpair: 'atlas-extension.desktop.unpair',
 });
+
+export function normalizeDesktopConnectionName(value) {
+  const name = typeof value === 'string' ? value.trim() : '';
+  if (!name) {
+    throw createDesktopContractError('INVALID_CONNECTION_NAME', 'Enter a connection name.');
+  }
+  if (/\p{Cc}/u.test(value)) {
+    throw createDesktopContractError('INVALID_CONNECTION_NAME', 'Use a connection name without control characters.');
+  }
+  if (new globalThis.TextEncoder().encode(name).length > 120) {
+    throw createDesktopContractError('INVALID_CONNECTION_NAME', 'Use a shorter connection name (up to 120 bytes).');
+  }
+  return name;
+}
 
 export function resolveExtensionChannel(value = injectedExtensionChannel()) {
   return value === desktopChannels.stable ? desktopChannels.stable : desktopChannels.dev;

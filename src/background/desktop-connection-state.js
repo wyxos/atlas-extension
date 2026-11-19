@@ -1,4 +1,5 @@
 import {
+  defaultDesktopConnectionName,
   desktopBaseForChannel,
   desktopProtocolVersion,
   resolveExtensionChannel,
@@ -21,6 +22,7 @@ export function createDefaultDesktopConnectionState(channel = resolveExtensionCh
     channel,
     clientId: '',
     clientToken: '',
+    connectionName: defaultDesktopConnectionName,
     eventSequence: 0,
     eventStatus: 'disconnected',
     eventConnectedAt: null,
@@ -69,7 +71,8 @@ export async function patchDesktopConnectionState(patch, storage = getExtensionS
   const previous = pendingStorageWrites.get(storage) ?? Promise.resolve();
   const next = previous.catch(() => {}).then(async () => {
     const current = await loadDesktopConnectionState(storage);
-    return saveDesktopConnectionState({ ...current, ...patch }, storage);
+    const changes = typeof patch === 'function' ? patch(current) : patch;
+    return changes ? saveDesktopConnectionState({ ...current, ...changes }, storage) : current;
   });
   pendingStorageWrites.set(storage, next);
   try {
@@ -111,6 +114,7 @@ export function publicDesktopDiagnostics(state, runtime = globalThis.chrome?.run
     baseUrl: desktopBaseForChannel(normalized.channel),
     channel: normalized.channel,
     clientId: normalized.clientId || null,
+    connectionName: normalized.connectionName,
     eventSequence: normalized.eventSequence,
     eventStatus: normalized.eventStatus,
     eventConnectedAt: normalized.eventConnectedAt,
@@ -147,6 +151,7 @@ export function normalizeDesktopConnectionState(value) {
     channel,
     clientId: channelMatchesBuild ? stringValue(value?.clientId) : '',
     clientToken: channelMatchesBuild ? stringValue(value?.clientToken) : '',
+    connectionName: stringValue(value?.connectionName) || fallback.connectionName,
     eventSequence: nonNegativeInteger(value?.eventSequence),
     eventStatus: ['connected', 'connecting', 'disconnected', 'error'].includes(value?.eventStatus)
       ? value.eventStatus

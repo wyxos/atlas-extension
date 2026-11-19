@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { CircleOff, Link2, RefreshCw, Unplug } from "@lucide/vue";
 import { toast } from "vue-sonner";
 import {
@@ -15,13 +15,18 @@ import {
 } from "@ui/alert-dialog";
 import { Badge } from "@ui/badge";
 import { Button } from "@ui/button";
+import { Input } from "@ui/input";
 import {
   cancelDesktopPairing,
+  refreshDesktopConnectionName,
+  renameDesktopConnection,
   requestDesktopDiagnostics,
   requestDesktopPairing,
   requestDesktopReconnect,
   requestDesktopUnpair,
 } from "../../shared/desktop-messages";
+import { desktopCapabilities, hasDesktopCapability } from "../../shared/desktop-capabilities";
+import { normalizeDesktopConnectionName } from "../../shared/desktop-contract";
 import { desktopConnectionStorageKey } from "../../background/desktop-connection-state";
 import { createReactionFailureHistory } from "../../background/reaction-diagnostics.js";
 
@@ -29,10 +34,16 @@ const diagnostics = ref(null);
 const reactionFailures = ref([]);
 const failureHistory = createReactionFailureHistory();
 const busyAction = ref("");
+const nameDraft = ref("");
+const nameError = ref("");
 let pairingCancelled = false;
 
 const isBusy = computed(() => busyAction.value !== "");
 const isPairing = computed(() => busyAction.value === "pair" || diagnostics.value?.pairingPending === true);
+const nameNeedsUpdate = computed(() => diagnostics.value?.paired === true
+  && !hasDesktopCapability(diagnostics.value, desktopCapabilities.pairingName));
+const canEditName = computed(() => Boolean(diagnostics.value) && !isBusy.value && !isPairing.value && !nameNeedsUpdate.value);
+const canSaveName = computed(() => canEditName.value && nameDraft.value !== diagnostics.value?.connectionName);
 const statusLabel = computed(() => ({
   connected: "Connected",
   error: "Needs attention",
@@ -69,10 +80,15 @@ function handleStorageChange(changes, areaName) {
   }
 }
 
-onMounted(() => {
+watch(() => diagnostics.value?.connectionName, (name, previous) => {
+  if (name && (previous === undefined || nameDraft.value === previous)) nameDraft.value = name;
+});
+
+onMounted(async () => {
   globalThis.chrome?.storage?.onChanged?.addListener?.(handleStorageChange);
-  void loadDiagnostics();
   void loadFailureHistory();
+  await loadDiagnostics();
+  void refreshDesktopConnectionName().catch(() => {}); // Keep the saved name when Desktop is unavailable.
 });
 
 async function loadFailureHistory() {
@@ -92,14 +108,51 @@ async function loadDiagnostics() {
 }
 
 async function reconnect() {
-  await runAction("reconnect", requestDesktopReconnect, "Desktop connection refreshed.");
+  await runAction("reconnect", async () => {
+    const result = await requestDesktopReconnect();
+    const name = await refreshDesktopConnectionName().catch(() => null);
+    return { ...result, ...name };
+  }, "Desktop connection refreshed.");
 }
 
 async function pair() {
+  const name = validateName();
+  if (!name) return;
+
   pairingCancelled = false;
-  await runAction("pair", requestDesktopPairing, "Extension paired with Atlas Desktop.", {
+  nameDraft.value = name;
+  await runAction("pair", () => requestDesktopPairing(undefined, name), "Extension paired with Atlas Desktop.", {
     suppressError: () => pairingCancelled,
   });
+}
+
+function validateName() {
+  nameError.value = "";
+  try {
+    return normalizeDesktopConnectionName(nameDraft.value);
+  } catch (error) {
+    nameError.value = error.message;
+    globalThis.document.getElementById("desktop-connection-name")?.focus();
+    return null;
+  }
+}
+
+async function saveName() {
+  if (!canSaveName.value) return;
+  const name = validateName();
+  if (!name) return;
+
+  busyAction.value = "rename";
+  try {
+    const result = await renameDesktopConnection(name);
+    nameDraft.value = result.connectionName;
+    diagnostics.value = result;
+    toast.success("Connection name saved.");
+  } catch (error) {
+    nameError.value = error.message;
+  } finally {
+    busyAction.value = "";
+  }
 }
 
 async function cancelPairing() {
@@ -156,73 +209,104 @@ function displayValue(value) {
 
 <template>
   <section class="space-y-5" aria-labelledby="desktop-diagnostics-title">
-    <div class="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
-      <div class="min-w-0">
-        <div class="flex flex-wrap items-center gap-2">
-          <h2 id="desktop-diagnostics-title" class="text-lg font-semibold">
-            Atlas Desktop
-          </h2>
-          <Badge :variant="statusVariant" aria-live="polite">
-            {{ statusLabel }}
-          </Badge>
+    <div class="space-y-4 rounded-lg border border-border bg-card p-4">
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 id="desktop-diagnostics-title" class="text-lg font-semibold">
+              Atlas Desktop
+            </h2>
+            <Badge :variant="statusVariant" aria-live="polite">
+              {{ statusLabel }}
+            </Badge>
+          </div>
+          <p class="mt-1 text-sm text-muted-foreground">
+            The extension accepts only the matching Desktop channel on this computer.
+          </p>
         </div>
-        <p class="mt-1 text-sm text-muted-foreground">
-          The extension accepts only the matching Desktop channel on this computer.
+
+        <div class="flex flex-wrap gap-2">
+          <Button
+            v-if="!diagnostics?.paired && !isPairing"
+            size="sm"
+            :disabled="isBusy || !diagnostics"
+            @click="pair"
+          >
+            <Link2 data-icon="inline-start" />
+            Pair
+          </Button>
+          <Button
+            v-if="isPairing"
+            size="sm"
+            variant="outline"
+            @click="cancelPairing"
+          >
+            <CircleOff data-icon="inline-start" />
+            Cancel pairing
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            :disabled="isBusy"
+            @click="reconnect"
+          >
+            <RefreshCw data-icon="inline-start" :class="{ 'animate-spin': busyAction === 'reconnect' }" />
+            Reconnect
+          </Button>
+
+          <AlertDialog v-if="diagnostics?.paired">
+            <AlertDialogTrigger as-child>
+              <Button size="sm" variant="outline" :disabled="isBusy">
+                <Unplug data-icon="inline-start" />
+                Unpair
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Remove this browser pairing?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Atlas actions will remain unavailable until Desktop approves a new pairing.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Keep pairing</AlertDialogCancel>
+                <AlertDialogAction @click="unpair">
+                  Remove pairing
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+      </div>
+
+      <form class="grid gap-1.5 border-t border-border pt-4" @submit.prevent="saveName">
+        <label for="desktop-connection-name" class="text-sm font-medium">Connection name</label>
+        <div class="flex flex-wrap gap-2 sm:max-w-md sm:flex-nowrap">
+          <Input
+            id="desktop-connection-name"
+            v-model="nameDraft"
+            class="min-w-32 flex-1 focus-visible:ring-0 aria-invalid:ring-0 motion-reduce:transition-none"
+            :readonly="!canEditName"
+            :aria-invalid="Boolean(nameError)"
+            :aria-describedby="nameError || nameNeedsUpdate ? 'desktop-connection-name-message' : undefined"
+            @update:model-value="nameError = ''"
+          />
+          <Button
+            type="submit"
+            variant="outline"
+            class="min-w-24 aria-disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:translate-y-0"
+            :aria-disabled="!canSaveName"
+          >
+            {{ busyAction === "rename" ? "Saving…" : "Save name" }}
+          </Button>
+        </div>
+        <p v-if="nameError" id="desktop-connection-name-message" class="text-sm text-destructive" role="alert">
+          {{ nameError }}
         </p>
-      </div>
-
-      <div class="flex flex-wrap gap-2">
-        <Button
-          v-if="!diagnostics?.paired && !isPairing"
-          size="sm"
-          :disabled="isBusy"
-          @click="pair"
-        >
-          <Link2 data-icon="inline-start" />
-          Pair
-        </Button>
-        <Button
-          v-if="isPairing"
-          size="sm"
-          variant="outline"
-          @click="cancelPairing"
-        >
-          <CircleOff data-icon="inline-start" />
-          Cancel pairing
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          :disabled="isBusy"
-          @click="reconnect"
-        >
-          <RefreshCw data-icon="inline-start" :class="{ 'animate-spin': busyAction === 'reconnect' }" />
-          Reconnect
-        </Button>
-
-        <AlertDialog v-if="diagnostics?.paired">
-          <AlertDialogTrigger as-child>
-            <Button size="sm" variant="outline" :disabled="isBusy">
-              <Unplug data-icon="inline-start" />
-              Unpair
-            </Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Remove this browser pairing?</AlertDialogTitle>
-              <AlertDialogDescription>
-                Atlas actions will remain unavailable until Desktop approves a new pairing.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Keep pairing</AlertDialogCancel>
-              <AlertDialogAction @click="unpair">
-                Remove pairing
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      </div>
+        <p v-else-if="nameNeedsUpdate" id="desktop-connection-name-message" class="text-sm text-muted-foreground">
+          Update Atlas Desktop to rename this connection.
+        </p>
+      </form>
     </div>
 
     <div

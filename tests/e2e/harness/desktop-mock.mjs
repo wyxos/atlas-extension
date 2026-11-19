@@ -33,7 +33,7 @@ export const desktopCapabilities = Object.freeze([
   'event-diagnostics', 'extension-diagnostics-v1', 'extension-diagnostics-reasons-v1',
   'extension-diagnostics-cookie-flags-v1', 'asset-status', 'reactions', 'reaction-batches', 'file-delete',
   'file-open', 'asset-match-rules', 'browser-provider-resolution-v1', 'browser-container-actions-v1',
-  'browser-authenticated-download-v1',
+  'browser-authenticated-download-v1', 'pairing-name-v1',
 ]);
 const reactionTypes = new Set(['love', 'like', 'funny', 'blacklist']);
 const downloadActions = new Set(['queue', 'skip', 'force']);
@@ -123,7 +123,7 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
         if (body.expected_channel !== 'dev') return fail(409, 'CHANNEL_MISMATCH', 'Atlas Desktop dev is running.');
         if (!autoApprovePairing) return fail(403, 'PAIRING_DENIED', 'Pairing was denied.');
         const client = { client_id: randomUUID(), client_token: `atx_${randomBytes(24).toString('base64url')}` };
-        clients.set(client.client_id, { ...client, origin: body.extension_origin ?? null });
+        clients.set(client.client_id, { ...client, client_name: body.client_name, origin: body.extension_origin ?? null });
         events.emit('paired', client);
         return ok(201, client);
       }
@@ -131,6 +131,17 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
       const token = String(request.headers.authorization ?? '').replace(/^Bearer /, '');
       if (!clients.has(clientId) || clients.get(clientId).client_token !== token) {
         return fail(401, 'PAIRING_REQUIRED', 'Pair this extension with Atlas first.');
+      }
+      const pairing = apiPath.match(/^\/v1\/pairings\/([^/]+)$/);
+      if (pairing && ['GET', 'PUT'].includes(request.method)) {
+        if (pairing[1] !== clientId) return fail(403, 'CLIENT_MISMATCH', 'A browser connection may only access its own name.');
+        const client = clients.get(clientId);
+        if (request.method === 'PUT') {
+          const name = body?.client_name?.trim();
+          if (!name || Buffer.byteLength(name) > 120) return fail(400, 'INVALID_CLIENT_NAME', 'Enter a valid browser name.');
+          client.client_name = name;
+        }
+        return ok(200, { client_name: client.client_name });
       }
       if (request.method === 'GET' && apiPath === '/v1/runtime-policy') {
         return ok(200, { revision: 1, settings: { schemaVersion: 1, settings: {
