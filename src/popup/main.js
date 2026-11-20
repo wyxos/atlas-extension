@@ -25,6 +25,7 @@ import {
   openClipboardLinksInCurrentWindow,
 } from './tab-links.js';
 import { initializeNextTabsLimit } from './load-next-tabs-limit.js';
+import { initializeNextTabsDelay } from './load-next-tabs-delay.js';
 import { sendBackgroundRequest } from '../content/background-api.js';
 
 const scanButton = document.querySelector('#atlas-popup-scan');
@@ -32,6 +33,7 @@ const loadNextTabsButton = document.querySelector('#atlas-popup-load-next-tabs')
 const loadNextTabsDecrementButton = document.querySelector('#atlas-popup-load-next-tabs-decrement');
 const loadNextTabsIncrementButton = document.querySelector('#atlas-popup-load-next-tabs-increment');
 const loadNextTabsLimitInput = document.querySelector('#atlas-popup-load-next-tabs-limit');
+const loadNextTabsDelayInput = document.querySelector('#atlas-popup-load-next-tabs-delay');
 const copyTabLinksButton = document.querySelector('#atlas-popup-copy-tab-links');
 const openClipboardLinksButton = document.querySelector('#atlas-popup-open-clipboard-links');
 const reloadButton = document.querySelector('#atlas-popup-reload');
@@ -89,6 +91,7 @@ const nextTabsLimit = initializeNextTabsLimit({
   incrementButton: loadNextTabsIncrementButton,
   onError: setActionStatus,
 });
+const nextTabsDelay = initializeNextTabsDelay({ input: loadNextTabsDelayInput, onError: setActionStatus });
 void refreshDesktopStatus();
 
 async function scanActiveTab() {
@@ -102,13 +105,13 @@ async function scanActiveTab() {
 }
 
 async function loadNextTabs() {
-  await nextTabsLimit.ready;
+  setBusy(true);
+  await Promise.all([nextTabsLimit.ready, nextTabsDelay.ready]);
   const limit = nextTabsLimit.normalize();
 
-  setBusy(true);
   setActionStatus(`Loading next ${limit} tabs...`);
 
-  const result = await requestNextTabsLoad({ limit });
+  const result = await requestNextTabsLoad({ limit, delaySeconds: nextTabsDelay.value() });
 
   setActionStatus(result.ok ? tabsLoadedMessage(result) : result.error);
   setBusy(false);
@@ -236,6 +239,7 @@ function setBusy(isBusy) {
     loadNextTabsDecrementButton,
     loadNextTabsIncrementButton,
     loadNextTabsLimitInput,
+    loadNextTabsDelayInput,
     copyTabLinksButton,
     openClipboardLinksButton,
     reloadButton,

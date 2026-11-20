@@ -1,10 +1,12 @@
 import {
   loadNextTabsDefaultLimit,
   loadNextTabsRequestType,
+  normalizeLoadNextTabsDelaySeconds,
   normalizeLoadNextTabsLimit,
 } from '../shared/load-next-tabs-messages.js';
 
 export async function requestNextTabsLoad({
+  delaySeconds,
   limit = loadNextTabsDefaultLimit,
   runtime = globalThis.chrome?.runtime,
   tabsApi = globalThis.chrome?.tabs,
@@ -34,6 +36,7 @@ export async function requestNextTabsLoad({
 
   return sendLoadNextTabsRequest({
     activeTabId: tab.id,
+    delaySeconds: normalizeLoadNextTabsDelaySeconds(delaySeconds),
     limit: normalizeLoadNextTabsLimit(limit),
     runtime,
     windowId: tab.windowId,
@@ -51,6 +54,7 @@ function queryActiveTab({ runtime, tabsApi }) {
 
 function sendLoadNextTabsRequest({
   activeTabId,
+  delaySeconds,
   limit,
   runtime,
   windowId,
@@ -58,6 +62,7 @@ function sendLoadNextTabsRequest({
   return new Promise((resolve) => {
     runtime.sendMessage({
       activeTabId,
+      delaySeconds,
       limit,
       type: loadNextTabsRequestType,
       windowId,

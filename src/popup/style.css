@@ -139,6 +139,13 @@ body {
   gap: 6px;
 }
 
+.atlas-popup__tab-settings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+
 .atlas-popup__label {
   color: var(--atlas-popup-muted);
   font-size: 12px;
@@ -188,6 +195,16 @@ body {
   margin: 0 -1px;
   padding: 0 8px;
   text-align: center;
+}
+
+.atlas-popup__input--standalone {
+  margin: 0;
+  border-radius: 4px;
+}
+
+.atlas-popup__input--standalone:focus-visible {
+  border-color: var(--atlas-popup-ring);
+  outline: none;
 }
 
 .atlas-popup__icon-button:disabled,

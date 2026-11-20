@@ -1,11 +1,11 @@
 const reloadQueues = new WeakMap();
-const reloadDelayMs = 2000;
+const defaultReloadDelayMs = 2000;
 
 // Reload callbacks acknowledge the request, not page readiness. A one-shot
 // cooldown limits browser load; page events cannot guarantee this spacing.
 const delay = (ms) => new Promise((resolve) => globalThis.setTimeout(resolve, ms));
 
-export function paceTabReload({ tabsApi, wait = delay }, reload) {
+export function paceTabReload({ tabsApi, wait = delay, delayMs = defaultReloadDelayMs }, reload) {
   let queue = reloadQueues.get(tabsApi);
   if (!queue) {
     queue = { tail: Promise.resolve(), completedAt: null };
@@ -13,7 +13,7 @@ export function paceTabReload({ tabsApi, wait = delay }, reload) {
   }
   const pending = queue.tail.then(async () => {
     if (queue.completedAt !== null) {
-      const remaining = reloadDelayMs - (Date.now() - queue.completedAt);
+      const remaining = delayMs - (Date.now() - queue.completedAt);
       if (remaining > 0) await wait(remaining);
     }
     try {

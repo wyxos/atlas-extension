@@ -161,6 +161,7 @@ globalThis.chrome?.runtime?.onMessage?.addListener?.((message, sender, sendRespo
   if (message?.type === loadNextTabsRequestType) {
     void loadNextTabsFromActive({
       activeTabId: message.activeTabId,
+      delaySeconds: message.delaySeconds,
       limit: message.limit,
       windowId: message.windowId,
     })

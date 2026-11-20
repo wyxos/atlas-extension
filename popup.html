@@ -28,38 +28,53 @@
         <span data-atlas-popup-icon="scan" aria-hidden="true"></span>
         <span>Scan</span>
       </button>
-      <section class="atlas-popup__field" aria-labelledby="atlas-popup-load-next-tabs-label">
-        <label id="atlas-popup-load-next-tabs-label" class="atlas-popup__label" for="atlas-popup-load-next-tabs-limit">
-          Tabs to load
-        </label>
-        <div class="atlas-popup__stepper">
-          <button
-            id="atlas-popup-load-next-tabs-decrement"
-            class="atlas-popup__icon-button"
-            type="button"
-            aria-label="Decrease tab count"
-          >
-            <span data-atlas-popup-icon="decrement" aria-hidden="true"></span>
-          </button>
+      <div class="atlas-popup__tab-settings">
+        <section class="atlas-popup__field" aria-labelledby="atlas-popup-load-next-tabs-label">
+          <label id="atlas-popup-load-next-tabs-label" class="atlas-popup__label" for="atlas-popup-load-next-tabs-limit">
+            Tabs to load
+          </label>
+          <div class="atlas-popup__stepper">
+            <button
+              id="atlas-popup-load-next-tabs-decrement"
+              class="atlas-popup__icon-button"
+              type="button"
+              aria-label="Decrease tab count"
+            >
+              <span data-atlas-popup-icon="decrement" aria-hidden="true"></span>
+            </button>
+            <input
+              id="atlas-popup-load-next-tabs-limit"
+              class="atlas-popup__input"
+              type="text"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              value="10"
+              aria-label="Tabs to load"
+            />
+            <button
+              id="atlas-popup-load-next-tabs-increment"
+              class="atlas-popup__icon-button"
+              type="button"
+              aria-label="Increase tab count"
+            >
+              <span data-atlas-popup-icon="increment" aria-hidden="true"></span>
+            </button>
+          </div>
+        </section>
+        <div class="atlas-popup__field">
+          <label class="atlas-popup__label" for="atlas-popup-load-next-tabs-delay">
+            Delay between tabs (s)
+          </label>
           <input
-            id="atlas-popup-load-next-tabs-limit"
-            class="atlas-popup__input"
-            type="text"
-            inputmode="numeric"
-            pattern="[0-9]*"
-            value="10"
-            aria-label="Tabs to load"
+            id="atlas-popup-load-next-tabs-delay"
+            class="atlas-popup__input atlas-popup__input--standalone"
+            type="number"
+            inputmode="decimal"
+            min="0"
+            step="0.1"
           />
-          <button
-            id="atlas-popup-load-next-tabs-increment"
-            class="atlas-popup__icon-button"
-            type="button"
-            aria-label="Increase tab count"
-          >
-            <span data-atlas-popup-icon="increment" aria-hidden="true"></span>
-          </button>
         </div>
-      </section>
+      </div>
       <button id="atlas-popup-load-next-tabs" class="atlas-popup__button atlas-popup__button--secondary" type="button">
         <span data-atlas-popup-icon="load-tabs" aria-hidden="true"></span>
         <span>Load next tabs</span>

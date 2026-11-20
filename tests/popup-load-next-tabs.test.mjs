@@ -40,6 +40,7 @@ test('popup asks the background worker to load tabs after the current active tab
     ['query', { active: true, currentWindow: true }],
     ['sendMessage', {
       activeTabId: 42,
+      delaySeconds: 2,
       limit: 10,
       type: loadNextTabsRequestType,
       windowId: 7,
@@ -47,7 +48,7 @@ test('popup asks the background worker to load tabs after the current active tab
   ]);
 });
 
-test('popup forwards a custom next-tab limit to the background worker', async () => {
+test('popup forwards the custom tab count and delay to the background worker', async () => {
   const calls = [];
   const tabsApi = {
     query(query, callback) {
@@ -71,7 +72,7 @@ test('popup forwards a custom next-tab limit to the background worker', async ()
     },
   };
 
-  const result = await requestNextTabsLoad({ limit: 12, runtime, tabsApi });
+  const result = await requestNextTabsLoad({ delaySeconds: 0.6, limit: 12, runtime, tabsApi });
 
   assert.deepEqual(result, {
     activated: 12,
@@ -81,6 +82,7 @@ test('popup forwards a custom next-tab limit to the background worker', async ()
   });
   assert.deepEqual(calls[1], ['sendMessage', {
     activeTabId: 42,
+    delaySeconds: 0.6,
     limit: 12,
     type: loadNextTabsRequestType,
     windowId: 7,
