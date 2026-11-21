@@ -160,9 +160,9 @@ function handleBadgeShortcut(event) {
       <button
         type="button"
         class="atlas-static-icon atlas-static-settings"
-        aria-label="Atlas widget settings"
+        aria-label="Widget options"
         aria-haspopup="dialog"
-        title="Atlas widget settings"
+        title="Widget options"
         @click.stop.prevent="emit('settings', $event.currentTarget)"
       >
         <Settings :size="metaIconSize" aria-hidden="true" />

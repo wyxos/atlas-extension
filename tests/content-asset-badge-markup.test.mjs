@@ -32,7 +32,9 @@ test('asset badge exposes settings and keeps the close tab controls in its page 
   assert.match(source, /aria-haspopup="dialog"/);
   assert.doesNotMatch(source, /close-mode-change|After download queues|After download completes/);
   assert.match(settings, /ExtensionDialog/);
+  assert.match(settings, /aria-controls="atlas-widget-close-tab-options"/);
   assert.match(settings, /Close tab/);
+  assert.match(settings, /type="radio"/);
   assert.match(settings, /After download queues/);
   assert.match(settings, /After download completes/);
   assert.match(settings, /Reset position/);
@@ -54,8 +56,8 @@ test('asset badge listens for local shortcut reactions on non-control surfaces',
 test('the settings panel owns downloaded file actions and preserves background opening', () => {
   const settings = fs.readFileSync(path.resolve(import.meta.dirname, '../src/content/WidgetSettingsDialog.vue'), 'utf8');
   assert.doesNotMatch(source, /canOpenFile|canDeleteFile|open-file/);
-  assert.match(settings, /badge\.canOpenFile/);
-  assert.match(settings, /badge\.canDeleteFile/);
+  assert.match(settings, /badge\?\.canOpenFile/);
+  assert.match(settings, /badge\?\.canDeleteFile/);
   assert.match(settings, /emit\('open-file'\)/);
   assert.match(settings, /@auxclick\.middle\.stop\.prevent="emit\('open-file', false\)"/);
   assert.doesNotMatch(settings, /atlasFileUrl|atlas_url/);

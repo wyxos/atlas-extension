@@ -151,6 +151,7 @@ function activeElementForDialog() {
             :id="titleId"
             data-slot="alert-dialog-title"
           >
+            <slot name="title-icon" />
             {{ title }}
           </h2>
           <p
@@ -160,6 +161,7 @@ function activeElementForDialog() {
           >
             {{ description }}
           </p>
+          <slot name="header-action" />
         </div>
 
         <slot />

@@ -13,9 +13,12 @@ test('widget saves a draft with its reaction, rates independently, and resets si
   await page.goto(atlas.fixtures.url('/pages/pattern-detail.html'));
   await page.addStyleTag({ content: 'body { margin: 30px; } img { display: block; width: 215px; height: auto; }' });
   const badge = page.locator('[data-atlas-asset-badge="true"]');
-  const settingsButton = badge.getByRole('button', { name: 'Atlas widget settings' });
+  const settingsButton = badge.getByRole('button', { name: 'Widget options' });
   const modal = page.locator('dialog[data-atlas-widget-settings]');
-  const dialog = modal.getByRole('dialog', { name: 'Atlas widget settings' });
+  const dialog = modal.getByRole('dialog', { name: 'Widget options' });
+  const closeOptions = dialog.getByRole('button', { name: 'Close widget options' });
+  const closeTab = dialog.locator('.atlas-widget-close-tab');
+  const closeTabRow = closeTab.locator('button[aria-controls="atlas-widget-close-tab-options"]');
   const openInAtlas = dialog.getByRole('button', { name: 'Open in Atlas' });
   const deleteFromAtlas = dialog.getByRole('button', { name: 'Delete from Atlas' });
   await badge.waitFor();
@@ -24,7 +27,7 @@ test('widget saves a draft with its reaction, rates independently, and resets si
   await dialog.waitFor();
   assert.equal(await openInAtlas.count(), 0);
   assert.equal(await deleteFromAtlas.count(), 0);
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await closeOptions.click();
   await dialog.waitFor({ state: 'hidden' });
 
   await badge.getByRole('button', { name: 'Rate Sketchy' }).click();
@@ -59,10 +62,31 @@ test('widget saves a draft with its reaction, rates independently, and resets si
   assert.equal(await badge.getByRole('button', { name: /open in atlas|delete/i }).count(), 0);
   await openInAtlas.waitFor();
   await deleteFromAtlas.waitFor();
-  await atlas.screenshot(page, 'widget-settings.png');
-  await dialog.getByRole('button', { name: 'After download queues' }).click();
-  await dialog.locator('button[aria-pressed="true"]').filter({ hasText: 'After download queues' }).waitFor();
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  const queue = closeTab.getByRole('radio', { name: 'After download queues' });
+  assert.equal(await queue.evaluate(input => globalThis.getComputedStyle(input).colorScheme), 'dark');
+  await queue.check();
+  await closeTab.locator('input[value="after_queue"]:checked:not([aria-disabled])').waitFor();
+  await queue.press('ArrowDown');
+  await closeTab.locator('input[value="on_complete"]:checked:not([aria-disabled])').waitFor();
+  await queue.check();
+  await closeTab.locator('input[value="after_queue"]:checked:not([aria-disabled])').waitFor();
+  await atlas.screenshot(page, 'widget-options.png');
+  const expandedHeight = (await closeTab.boundingBox()).height;
+  await closeTabRow.click();
+  await checkDisclosureMotion(closeTab, 'closing');
+  assert.ok((await closeTab.boundingBox()).height < expandedHeight);
+  assert.equal(await closeTabRow.locator('.atlas-widget-option-current').textContent(), 'After queue');
+  assert.equal(await closeTab.locator('.atlas-widget-close-tab-content').getAttribute('inert'), '');
+  assert.equal(await queue.isVisible(), false);
+  if (settings.artifactDir) {
+    await page.mouse.move(4, 4);
+    await dialog.screenshot({ path: `${settings.artifactDir}/widget-options-collapsed.png` });
+  }
+  await closeTabRow.click();
+  await checkDisclosureMotion(closeTab, 'opening');
+  assert.ok(await queue.isChecked());
+  assert.ok(Math.abs((await closeTab.boundingBox()).height - expandedHeight) < 1);
+  await closeOptions.click();
   await dialog.waitFor({ state: 'hidden' });
   assert.equal(await modal.getAttribute('data-opacity-transitions'), '2');
   assert.equal(await settingsButton.evaluate(button => button === button.getRootNode().activeElement), true);
@@ -89,10 +113,15 @@ test('widget saves a draft with its reaction, rates independently, and resets si
   assert.equal(await modal.evaluate(element => globalThis.getComputedStyle(element).transitionDuration), '0s');
   const phone = await dialog.boundingBox();
   assert.ok(phone.x >= 0 && phone.x + phone.width <= 360);
+  await closeTabRow.click();
+  assert.equal(await closeTab.evaluate(element => element.getAnimations({ subtree: true }).length), 0);
+  await closeTabRow.click();
+  assert.ok(await queue.isChecked());
   await dialog.locator('button[aria-disabled="false"]').filter({ hasText: 'Reset position' }).waitFor();
   assert.ok(Math.abs((await badge.boundingBox()).x - start.x) > 5);
-  await atlas.screenshot(page, 'widget-settings-narrow.png');
-  if (settings.artifactDir) await dialog.screenshot({ path: `${settings.artifactDir}/cog-panel.png` });
+  await page.mouse.move(4, 4);
+  await atlas.screenshot(page, 'widget-options-narrow.png');
+  if (settings.artifactDir) await dialog.screenshot({ path: `${settings.artifactDir}/widget-options-panel.png` });
   await dialog.getByRole('button', { name: 'Reset position' }).click();
   await dialog.locator('button[aria-disabled="true"]').filter({ hasText: 'Reset position' }).waitFor();
   await page.keyboard.press('Escape');
@@ -104,11 +133,33 @@ test('widget saves a draft with its reaction, rates independently, and resets si
 
   await settingsButton.click();
   await deleteFromAtlas.click();
-  await dialog.getByRole('group', { name: 'File actions' }).waitFor({ state: 'hidden' });
+  await openInAtlas.waitFor({ state: 'hidden' });
   assert.equal(atlas.desktop.files.has(file.id), false);
-  assert.equal(await dialog.getByRole('button', { name: 'Done' }).evaluate(button => button.getRootNode().activeElement === button), true);
+  assert.equal(await closeOptions.evaluate(button => button.getRootNode().activeElement === button), true);
   assert.deepEqual(atlas.desktop.unexpected, []);
 });
+
+async function checkDisclosureMotion(locator, direction) {
+  const frames = await locator.evaluate(async element => {
+    void element.offsetHeight;
+    const animations = element.getAnimations({ subtree: true });
+    const track = animations.find(animation => animation.transitionProperty === 'grid-template-rows');
+    if (!track) return [];
+    const duration = Number(track.effect.getComputedTiming().duration);
+    track.pause();
+    const heights = [0, duration / 2, duration].map(time => {
+      track.currentTime = time;
+      return element.getBoundingClientRect().height;
+    });
+    track.finish();
+    await Promise.allSettled(animations.map(animation => animation.finished));
+    return heights;
+  });
+  assert.equal(frames.length, 3, `Missing disclosure motion while ${direction}`);
+  const [start, middle, end] = frames;
+  assert.ok(direction === 'opening' ? start < middle && middle < end : start > middle && middle > end,
+    `Unexpected heights while ${direction}: ${frames.join(', ')}`);
+}
 
 async function assertFill(locator, expected) {
   await locator.waitFor();

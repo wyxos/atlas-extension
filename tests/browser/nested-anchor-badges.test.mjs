@@ -50,7 +50,7 @@ for (const width of [1280, 460]) {
     await reacted;
     await page.locator('button[data-reaction="like"][aria-pressed="true"]:not([disabled])').waitFor();
     fixture.push('completed', 100, { reaction: true });
-    await page.getByRole('button', { name: 'Atlas widget settings' }).click();
+    await page.getByRole('button', { name: 'Widget options' }).click();
     const button = page.getByRole('button', { name: 'Open in Atlas', exact: true });
     await button.waitFor({ state: 'visible' });
     const pageCount = context.pages().length;
