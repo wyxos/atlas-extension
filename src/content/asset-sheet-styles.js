@@ -4,13 +4,13 @@ export function getAssetSheetStyles() {
       align-items: center;
       appearance: none;
       backdrop-filter: blur(8px);
-      background: #111827;
-      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: var(--card);
+      border: 1px solid var(--border);
       border-radius: 4px;
       bottom: 16px;
       box-shadow: 0 14px 32px rgba(0, 0, 0, 0.38);
       box-sizing: border-box;
-      color: #f9fafb;
+      color: var(--foreground);
       cursor: pointer;
       display: flex;
       font: 700 13px/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -26,16 +26,17 @@ export function getAssetSheetStyles() {
 
     .atlas-asset-sheet-trigger:hover,
     .atlas-asset-sheet-trigger:focus-visible {
-      background: #1f2937;
+      background: var(--muted-hover);
       box-shadow: 0 16px 36px rgba(0, 0, 0, 0.44);
-      outline: 2px solid #60a5fa;
+      outline: 2px solid var(--ring);
       outline-offset: 2px;
       transform: translateY(-1px);
     }
 
     .atlas-asset-sheet-count {
       align-items: center;
-      background: #0466c8;
+      background: var(--primary);
+      color: var(--primary-foreground);
       border-radius: 3px;
       display: inline-flex;
       height: 26px;
@@ -46,7 +47,7 @@ export function getAssetSheetStyles() {
 
     .atlas-asset-sheet-overlay {
       align-items: stretch;
-      background: rgba(0, 0, 0, 0.54);
+      background: color-mix(in srgb, var(--background) 75%, transparent);
       display: flex;
       inset: 0;
       justify-content: flex-end;
@@ -56,11 +57,11 @@ export function getAssetSheetStyles() {
     }
 
     .atlas-asset-sheet {
-      background: #0f172a;
-      border-left: 1px solid rgba(255, 255, 255, 0.12);
+      background: var(--background);
+      border-left: 1px solid var(--border);
       box-shadow: -20px 0 50px rgba(0, 0, 0, 0.4);
       box-sizing: border-box;
-      color: #f9fafb;
+      color: var(--foreground);
       display: flex;
       flex-direction: column;
       font: 500 14px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -72,7 +73,7 @@ export function getAssetSheetStyles() {
 
     .atlas-asset-sheet-header {
       align-items: flex-start;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      border-bottom: 1px solid var(--border);
       display: flex;
       flex: 0 0 auto;
       justify-content: space-between;
@@ -80,7 +81,7 @@ export function getAssetSheetStyles() {
     }
 
     .atlas-asset-sheet-header h2 {
-      color: #f9fafb;
+      color: var(--foreground);
       font-size: 17px;
       font-weight: 750;
       line-height: 1.25;
@@ -88,7 +89,7 @@ export function getAssetSheetStyles() {
     }
 
     .atlas-asset-sheet-header p {
-      color: #94a3b8;
+      color: var(--muted-foreground);
       font-size: 12px;
       margin: 4px 0 0;
     }
@@ -96,10 +97,10 @@ export function getAssetSheetStyles() {
     .atlas-asset-sheet-close {
       align-items: center;
       appearance: none;
-      background: rgba(255, 255, 255, 0.08);
+      background: var(--muted);
       border: 0;
       border-radius: 3px;
-      color: #f9fafb;
+      color: var(--foreground);
       cursor: pointer;
       display: inline-flex;
       flex: 0 0 auto;
@@ -110,8 +111,8 @@ export function getAssetSheetStyles() {
 
     .atlas-asset-sheet-close:hover,
     .atlas-asset-sheet-close:focus-visible {
-      background: rgba(255, 255, 255, 0.16);
-      outline: 2px solid #60a5fa;
+      background: var(--muted-hover);
+      outline: 2px solid var(--ring);
       outline-offset: 2px;
     }
 
@@ -127,8 +128,8 @@ export function getAssetSheetStyles() {
     }
 
     .atlas-asset-sheet-item {
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: var(--card);
+      border: 1px solid var(--border);
       border-radius: 4px;
       box-sizing: border-box;
       display: grid;
@@ -149,20 +150,20 @@ export function getAssetSheetStyles() {
       min-width: 0;
     }
 
-    .atlas-asset-sheet-failure { color: #fca5a5; font-size: 12px; overflow-wrap: anywhere; }
+    .atlas-asset-sheet-failure { color: var(--content-unsafe); font-size: 12px; overflow-wrap: anywhere; }
     .atlas-asset-request-info { grid-area: info; min-width: 0; font-size: 12px; }
-    .atlas-asset-request-info summary { cursor: pointer; color: #93c5fd; }
+    .atlas-asset-request-info summary { cursor: pointer; color: var(--primary); }
     .atlas-asset-request-info summary svg { vertical-align: middle; }
-    .atlas-asset-request-info p { color: #cbd5e1; }
+    .atlas-asset-request-info p { color: var(--muted-foreground); }
     .atlas-asset-request-info label { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
-    .atlas-asset-request-info select { background: #0f172a; color: #f9fafb; border: 1px solid #64748b; padding: 4px; }
-    .atlas-asset-request-info pre { background: #0f172a; padding: 8px; max-height: 300px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .atlas-asset-request-info :focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
+    .atlas-asset-request-info select { background: var(--background); color: var(--foreground); border: 1px solid var(--input); padding: 4px; }
+    .atlas-asset-request-info pre { background: var(--background); padding: 8px; max-height: 300px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .atlas-asset-request-info :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
     .atlas-asset-sheet-preview {
       align-items: center;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--card);
+      border: 1px solid var(--border);
       border-radius: 3px;
       display: flex;
       grid-area: preview;
@@ -186,17 +187,17 @@ export function getAssetSheetStyles() {
     }
 
     .atlas-asset-sheet-preview-loader {
-      color: #94a3b8;
+      color: var(--muted-foreground);
       position: absolute;
     }
 
     .atlas-asset-sheet-preview-fallback {
-      color: #94a3b8;
+      color: var(--muted-foreground);
     }
 
     .atlas-asset-sheet-kind {
       align-items: center;
-      color: #f8fafc;
+      color: var(--foreground);
       display: flex;
       font-size: 13px;
       font-weight: 700;
@@ -204,13 +205,13 @@ export function getAssetSheetStyles() {
     }
 
     .atlas-asset-sheet-kind span {
-      color: #cbd5e1;
+      color: var(--muted-foreground);
       font-size: 11px;
       font-weight: 600;
     }
 
     .atlas-asset-sheet-source {
-      color: #94a3b8;
+      color: var(--muted-foreground);
       font-size: 11px;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -227,31 +228,15 @@ export function getAssetSheetStyles() {
     .atlas-asset-sheet-reaction {
       align-items: center;
       appearance: none;
-      background: rgba(255, 255, 255, 0.08);
+      background: transparent;
       border: 1px solid transparent;
       border-radius: 3px;
-      color: #f8fafc;
+      color: var(--foreground);
       cursor: pointer;
       display: inline-flex;
       height: 38px;
       justify-content: center;
     }
-
-    .atlas-asset-sheet-reaction:hover:not(:disabled),
-    .atlas-asset-sheet-reaction:focus-visible {
-      background: rgba(255, 255, 255, 0.16);
-      outline: 2px solid #60a5fa;
-      outline-offset: 1px;
-    }
-
-    .atlas-asset-sheet-reaction-love:hover:not(:disabled) { color: #f87171; }
-    .atlas-asset-sheet-reaction-like:hover:not(:disabled) { color: #38bdf8; }
-    .atlas-asset-sheet-reaction-blacklist:hover:not(:disabled) { color: #f87171; }
-    .atlas-asset-sheet-reaction-funny:hover:not(:disabled) { color: #facc15; }
-    .atlas-asset-sheet-reaction-love.atlas-asset-sheet-reaction-active { background: #ef4444; color: #fff; }
-    .atlas-asset-sheet-reaction-like.atlas-asset-sheet-reaction-active { background: #0466c8; color: #fff; }
-    .atlas-asset-sheet-reaction-blacklist.atlas-asset-sheet-reaction-active { background: #8d0a0c; color: #fff; }
-    .atlas-asset-sheet-reaction-funny.atlas-asset-sheet-reaction-active { background: #eab308; color: #fff; }
 
     .atlas-asset-sheet-reaction:disabled {
       cursor: wait;

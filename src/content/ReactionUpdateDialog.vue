@@ -1,5 +1,6 @@
 <script setup>
 import ExtensionDialog from "./ExtensionDialog.vue";
+import { reactionOptions, reactionStatusLabel } from "./reaction-options.js";
 
 defineProps({
   portalTarget: {
@@ -15,22 +16,11 @@ defineProps({
 
 const emit = defineEmits(["resolve"]);
 
-const reactionLabels = {
-  blacklist: "blacklist",
-  funny: "funny",
-  like: "like",
-  love: "love",
-};
-
-function reactionLabel(value) {
-  return reactionLabels[value] ?? "reaction";
-}
-
 function descriptionFor(request) {
-  const current = reactionLabel(request?.currentReaction);
-  const next = reactionLabel(request?.nextReaction);
+  const current = reactionStatusLabel(request?.currentReaction);
+  const next = reactionOptions.find(option => option.type === request?.nextReaction)?.label ?? "reaction";
 
-  return `This asset already has a ${current} reaction. Choose whether to change it to ${next} only, or queue a fresh download too.`;
+  return `The current reaction is ${current}. Change it to ${next} and choose whether to download the asset again.`;
 }
 
 </script>

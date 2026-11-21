@@ -1,4 +1,4 @@
-// Reaction button styles shared by the asset badge and the drop-zone picker.
+// Match Atlas Feed's ghost buttons and selected reaction treatments.
 export function getReactionIconStyles() {
   return `
     .atlas-static-icon {
@@ -6,8 +6,8 @@ export function getReactionIconStyles() {
       appearance: none;
       background: transparent;
       border: 0;
-      border-radius: 4px;
-      color: #fff;
+      border-radius: var(--radius);
+      color: var(--foreground);
       cursor: pointer;
       display: inline-flex;
       justify-content: center;
@@ -15,61 +15,53 @@ export function getReactionIconStyles() {
       pointer-events: auto;
     }
 
-    .atlas-static-icon:hover,
-    .atlas-static-icon:focus-visible {
-      background: rgba(255, 255, 255, 0.18);
-      outline: none;
+    :is(.atlas-static-icon, .atlas-asset-sheet-reaction) {
+      transition: background-color 200ms ease-out, color 200ms ease-out;
+    }
+    :is(.atlas-static-icon, .atlas-asset-sheet-reaction):hover:not(:disabled) {
+      background-color: var(--muted-hover);
+    }
+    :is(.atlas-static-icon, .atlas-asset-sheet-reaction):focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: -2px;
     }
 
-    .atlas-static-icon-love:hover:not(:disabled),
-    .atlas-static-icon-love:focus-visible {
-      color: #f87171;
+    [data-reaction] {
+      --reaction-fill: var(--destructive);
+      --reaction-hover: var(--destructive-hover);
+      --reaction-text: var(--destructive-foreground);
     }
-
-    .atlas-static-icon-like:hover:not(:disabled),
-    .atlas-static-icon-like:focus-visible {
-      color: #0f85fa;
+    [data-reaction="like"] {
+      --reaction-fill: var(--primary);
+      --reaction-hover: var(--primary-hover);
+      --reaction-text: var(--primary-foreground);
     }
-
-    .atlas-static-icon-blacklist:hover:not(:disabled),
-    .atlas-static-icon-blacklist:focus-visible {
-      color: #d32f2f;
+    [data-reaction="funny"] {
+      --reaction-fill: var(--accent);
+      --reaction-hover: color-mix(in srgb, var(--accent) 85%, transparent);
+      --reaction-text: var(--accent-foreground);
     }
-
-    .atlas-static-icon-funny:hover:not(:disabled),
-    .atlas-static-icon-funny:focus-visible {
-      color: #facc15;
+    :is(button[aria-pressed="true"], .atlas-referrer-reaction)[data-reaction] {
+      background-color: var(--reaction-fill);
+      color: var(--reaction-text);
     }
-
-    .atlas-static-icon-love.atlas-static-icon-active {
-      background: #ef4444;
-      color: #fff;
-    }
-
-    .atlas-static-icon-like.atlas-static-icon-active {
-      background: #0466c8;
-      color: #fff;
-    }
-
-    .atlas-static-icon-blacklist.atlas-static-icon-active {
-      background: #8d0a0c;
-      color: #fff;
-    }
-
-    .atlas-static-icon-funny.atlas-static-icon-active {
-      background: #eab308;
-      color: #fff;
+    button[data-reaction][aria-pressed="true"]:hover:not(:disabled) {
+      background-color: var(--reaction-hover);
     }
 
     .atlas-static-icon:disabled {
       cursor: wait;
-      opacity: 0.55;
+      opacity: 0.5;
     }
 
     .atlas-static-icon svg {
       display: block;
       height: 18px;
       width: 18px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      :is(.atlas-static-icon, .atlas-asset-sheet-reaction) { transition: none; }
     }
   `;
 }

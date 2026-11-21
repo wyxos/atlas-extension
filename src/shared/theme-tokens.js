@@ -1,9 +1,45 @@
-// Atlas dark theme roles, shared by isolated content surfaces. Values match
-// the options surface; host pages cannot override tokens inside a shadow root.
-export const atlasDarkThemeCss = `:host {
-  --background: #00040a; --foreground: #d0d7e5;
-  --card: #000b1f; --primary: #0f85fa; --primary-foreground: #ffffff;
-  --muted: #1e2737; --muted-foreground: #9ba3b5;
-  --border: #33415c; --ring: #0f85fa;
-  --destructive: oklch(0.62 0.19 25); --radius: 0.25rem;
-}`;
+// Match the dark theme in Atlas Desktop's src/style.css. The extension also
+// needs these roles before pairing, including in isolated content shadow roots.
+const atlasDarkTheme = `
+  color-scheme: dark;
+  --background: #000714;
+  --foreground: #d0d7e5;
+  --card: #001233;
+  --card-foreground: #d0d7e5;
+  --popover: #001233;
+  --popover-foreground: #d0d7e5;
+  --primary: #4ba3fb;
+  --primary-hover: #74bbff;
+  --primary-foreground: #000714;
+  --secondary: #022950;
+  --secondary-hover: #0a477f;
+  --secondary-foreground: #c3e0fe;
+  --muted: #141a25;
+  --muted-hover: #26364d;
+  --muted-foreground: #9ba3b5;
+  --accent: #f59e0b;
+  --accent-foreground: #000714;
+  --content-safe: #55c797;
+  --content-safe-action: #147c53;
+  --content-safe-action-hover: #116744;
+  --content-sketchy-action: #a15c07;
+  --content-sketchy-action-hover: #854c06;
+  --content-warning: #f5b847;
+  --content-unsafe: #ff3b30;
+  --destructive: #991b1b;
+  --destructive-hover: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #33415c;
+  --input: #4d628b;
+  --ring: #0f85fa;
+  --radius: 0.25rem;
+`;
+
+export const atlasDarkThemeCss = `:host { ${atlasDarkTheme} }`;
+
+export function applyAtlasDarkTheme(documentContext = document) {
+  const style = documentContext.createElement('style');
+  style.textContent = `:root { ${atlasDarkTheme} }`;
+  documentContext.documentElement.classList.add('dark');
+  documentContext.head.append(style);
+}

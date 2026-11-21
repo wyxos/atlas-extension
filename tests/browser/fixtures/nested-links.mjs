@@ -71,9 +71,12 @@ export async function nestedLinksFixture(runtimeId) {
       } else if (url.pathname === '/v1/events/tickets') {
         json({ websocket_url: `${origin.replace('http:', 'ws:')}/v1/events?ticket=fixture` });
       } else if (url.pathname === '/v1/assets/status') {
-        // Never supply reacted state through a status lookup: A must update
-        // from pushed events, without a reload, focus refresh or retry masking it.
-        json({ assets: {}, referrers: {}, matches: {} });
+        // Keep referrer and match results empty: linked pages must update from
+        // pushed events. The direct file page can reconcile its own file status.
+        const assets = current && body.asset_urls?.includes(current.assetUrl)
+          ? { [current.assetUrl]: { file: current.file, reaction: current.reaction, download: current.download } }
+          : {};
+        json({ assets, referrers: {}, matches: {} });
         events.emit('status', body);
       } else if (url.pathname === '/v1/files/103/open') {
         json({ opened: true });
@@ -113,6 +116,7 @@ export async function nestedLinksFixture(runtimeId) {
   origin = `http://127.0.0.1:${server.address().port}`;
   return {
     origin, port: server.address().port, reactions, failures, unexpected,
+    resetFile: () => { current = null; },
     connected: () => sockets.size ? Promise.resolve() : once(events, 'connected'),
     nextReaction: () => once(events, 'reaction'),
     nextFailure: () => once(events, 'failure'),
@@ -131,6 +135,7 @@ export async function nestedLinksFixture(runtimeId) {
       assert.ok(sockets.size, 'The real extension WebSocket must be connected');
       const download = { ...current.download, status, progress_percent: percent,
         ...(status === 'completed' ? { downloaded_at: '2026-10-30T12:00:00Z' } : {}) };
+      current.download = download;
       const data = { assetUrl: current.assetUrl, referrerUrl: current.referrerUrl,
         file: current.file, download, ...(reaction ? { reaction: current.reaction } : {}) };
       const frame = JSON.stringify({ sequence: ++sequence,

@@ -94,7 +94,7 @@ export function getOverlayStyles() {
     }
 
     .atlas-static-batch input {
-      accent-color: #14b8a6;
+      accent-color: var(--primary);
       height: 12px;
       margin: 0;
       width: 12px;
@@ -141,17 +141,34 @@ export function getOverlayStyles() {
 
     .atlas-static-icons .atlas-static-icon { padding: 3px; }
     .atlas-static-settings svg { width: 14px; height: 14px; }
-    .atlas-static-rating { transition: background-color 140ms ease, color 140ms ease; }
-    .atlas-static-rating[aria-pressed="true"] { background: #0f766e; color: #fff; }
+    .atlas-static-rating { color: var(--destructive-foreground); }
+    .atlas-static-rating[data-rating="sfw"] {
+      --rating-fill: var(--content-safe-action);
+      --rating-hover: var(--content-safe-action-hover);
+      --rating-draft: var(--content-safe);
+    }
+    .atlas-static-rating[data-rating="sketchy"] {
+      --rating-fill: var(--content-sketchy-action);
+      --rating-hover: var(--content-sketchy-action-hover);
+      --rating-draft: var(--content-warning);
+    }
+    .atlas-static-rating[data-rating="nsfw"] {
+      --rating-fill: var(--destructive);
+      --rating-hover: var(--destructive-hover);
+      --rating-draft: var(--content-unsafe);
+    }
+    .atlas-static-rating[aria-pressed="true"] { background-color: var(--rating-fill); }
+    .atlas-static-rating[aria-pressed="true"]:hover:not(:disabled) { background-color: var(--rating-hover); }
     .atlas-static-rating.atlas-static-rating-draft {
-      background: transparent;
-      color: #99f6e4;
+      background-color: transparent;
+      color: var(--rating-draft);
       outline: 1px dashed currentColor;
       outline-offset: -1px;
     }
+    .atlas-static-rating.atlas-static-rating-draft:hover:not(:disabled) { background-color: var(--muted-hover); }
     .atlas-static-rating[aria-disabled="true"] { cursor: wait; }
 
-    [${badgeAttribute}] button:focus-visible { outline: 2px solid #7dd3fc; outline-offset: -2px; }
+    [${badgeAttribute}] button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 
     @media (pointer: coarse) {
       [${badgeAttribute}] .atlas-static-icon,
@@ -162,17 +179,17 @@ export function getOverlayStyles() {
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .atlas-static-rating, .atlas-static-progress-fill { transition: none !important; }
+      .atlas-static-progress-fill { transition: none !important; }
       .atlas-static-spinner { animation: none !important; }
     }
 
     .atlas-static-file-action {
       align-items: center;
       appearance: none;
-      background: rgba(255, 255, 255, 0.14);
+      background: var(--muted);
       border: 0;
       border-radius: 4px;
-      color: #fff;
+      color: var(--foreground);
       cursor: pointer;
       display: inline-flex;
       justify-content: center;
@@ -183,13 +200,18 @@ export function getOverlayStyles() {
 
     .atlas-static-file-action:hover,
     .atlas-static-file-action:focus-visible {
-      background: rgba(255, 255, 255, 0.24);
+      background: var(--muted-hover);
       outline: none;
+    }
+
+    .atlas-static-file-action-danger {
+      background: var(--destructive);
+      color: var(--destructive-foreground);
     }
 
     .atlas-static-file-action-danger:hover,
     .atlas-static-file-action-danger:focus-visible {
-      background: #8d0a0c;
+      background: var(--destructive-hover);
     }
 
     .atlas-static-file-action:disabled {
@@ -230,7 +252,6 @@ export function getOverlayStyles() {
     }
 
     .atlas-static-progress-fill {
-      background: #14b8a6;
       inset: 0;
       position: absolute;
       transform-origin: left;
@@ -238,11 +259,11 @@ export function getOverlayStyles() {
     }
 
     .atlas-static-progress-fill-idle { background: transparent; }
-    .atlas-static-progress-fill-active { background: #14b8a6; }
-    .atlas-static-progress-fill-success { background: #22c55e; }
-    .atlas-static-progress-fill-danger { background: #dc2626; }
-    .atlas-static-progress-fill-warning { background: #f59e0b; }
-    .atlas-static-progress-fill-muted { background: #5c677d; }
+    .atlas-static-progress-fill-active { background: var(--primary); }
+    .atlas-static-progress-fill-success { background: var(--content-safe-action); }
+    .atlas-static-progress-fill-danger { background: var(--destructive); }
+    .atlas-static-progress-fill-warning { background: var(--content-sketchy-action); }
+    .atlas-static-progress-fill-muted { background: var(--muted-hover); }
 
     .atlas-static-progress-text {
       align-items: center;
@@ -302,28 +323,14 @@ export function getOverlayStyles() {
       padding: 2px;
     }
 
-    .atlas-referrer-reaction-love {
-      background: #ef4444;
-    }
-
-    .atlas-referrer-reaction-like {
-      background: #0466c8;
-    }
-
-    .atlas-referrer-reaction-blacklist {
-      background: #8d0a0c;
-    }
-
-    .atlas-referrer-reaction-funny {
-      background: #eab308;
-    }
-
     .atlas-referrer-reaction-current-page {
-      background: #0f766e;
+      background: var(--secondary);
+      color: var(--secondary-foreground);
     }
 
     .atlas-referrer-reaction-opened-elsewhere {
-      background: #334155;
+      background: var(--muted-hover);
+      color: var(--foreground);
     }
 
     .atlas-referrer-reaction svg {

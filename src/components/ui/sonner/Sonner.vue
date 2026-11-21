@@ -43,8 +43,14 @@ const props = defineProps({
       '--normal-bg': 'var(--popover)',
       '--normal-text': 'var(--popover-foreground)',
       '--normal-border': 'var(--border)',
+      '--success-bg': 'var(--card)',
+      '--success-border': 'color-mix(in srgb, var(--content-safe) 55%, var(--border))',
+      '--success-text': 'var(--card-foreground)',
+      '--error-bg': 'var(--card)',
+      '--error-border': 'var(--destructive)',
+      '--error-text': 'var(--card-foreground)',
       '--border-radius': 'var(--radius)',
-      '--gray2': 'hsl(var(--popover) / 0.9)',
+      '--gray2': 'var(--muted-hover)',
       '--gray3': 'var(--border)',
       '--gray4': 'var(--border)',
       '--gray5': 'var(--border)',
@@ -52,7 +58,7 @@ const props = defineProps({
     }"
     :toast-options="{
       classes: {
-        toast: 'rounded-2xl',
+        toast: 'rounded-sm shadow-lg',
       },
     }"
     v-bind="props"

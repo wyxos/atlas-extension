@@ -51,7 +51,7 @@ const statusLabel = computed(() => ({
   unpaired: "Not paired",
 })[diagnostics.value?.health] ?? "Checking");
 const statusVariant = computed(() => ({
-  connected: "success",
+  connected: "info",
   error: "danger",
   offline: "outline",
   unpaired: "outline",
@@ -270,7 +270,7 @@ function displayValue(value) {
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Keep pairing</AlertDialogCancel>
-                <AlertDialogAction @click="unpair">
+                <AlertDialogAction variant="destructive" @click="unpair">
                   Remove pairing
                 </AlertDialogAction>
               </AlertDialogFooter>
@@ -293,14 +293,13 @@ function displayValue(value) {
           />
           <Button
             type="submit"
-            variant="outline"
             class="min-w-24 aria-disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:translate-y-0"
             :aria-disabled="!canSaveName"
           >
             {{ busyAction === "rename" ? "Saving…" : "Save name" }}
           </Button>
         </div>
-        <p v-if="nameError" id="desktop-connection-name-message" class="text-sm text-destructive" role="alert">
+        <p v-if="nameError" id="desktop-connection-name-message" class="text-sm text-danger" role="alert">
           {{ nameError }}
         </p>
         <p v-else-if="nameNeedsUpdate" id="desktop-connection-name-message" class="text-sm text-muted-foreground">
@@ -314,7 +313,7 @@ function displayValue(value) {
       class="rounded-lg border border-destructive/40 bg-destructive/10 p-4"
       role="alert"
     >
-      <p class="font-medium text-destructive">
+      <p class="font-medium text-danger">
         {{ diagnostics.lastError.message }}
       </p>
       <p class="mt-1 text-sm text-muted-foreground">

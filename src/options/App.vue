@@ -8,10 +8,10 @@ import { Toaster } from "@ui/sonner";
   <main class="min-h-screen w-full bg-background px-4 py-6 text-foreground sm:px-6 lg:px-8">
     <section class="mx-auto w-full max-w-4xl">
       <header class="border-b border-border pb-4">
-        <h1 class="text-2xl font-semibold leading-tight text-regal-navy-100">
+        <h1 class="text-2xl font-semibold leading-tight text-foreground">
           Atlas Extension
         </h1>
-        <p class="mt-1 text-sm text-blue-slate-300">
+        <p class="mt-1 text-sm text-muted-foreground">
           Desktop connection diagnostics for this browser.
         </p>
       </header>

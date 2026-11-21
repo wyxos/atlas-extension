@@ -53,7 +53,7 @@ async function storedFile(predicate) {
   return atlas.desktop.nextDownload ? atlas.desktop.nextDownload(predicate) : null;
 }
 
-test('dropping a video link and picking Love sends one Love reaction and downloads the video', async () => {
+test('dropping a video link and picking Favorite sends one reaction and downloads the video', async () => {
   const downloaded = storedFile(file => file.url.endsWith('/media/clip.mp4'));
   const before = atlas.desktop.reactions().length;
   const { body } = await dropOnZone(atlas, page, page.locator('#video-link'), {
@@ -71,7 +71,7 @@ test('dropping a video link and picking Love sends one Love reaction and downloa
   assert.equal(body.referrer_url, pageUrl);
   assert.deepEqual(body.metadata, { ...mediaPage(), asset_type: 'video', element_url: body.asset_url,
     filename: 'clip.mp4', link_text: 'Watch the clip (MP4)' });
-  await dropToast(page).filter({ hasText: 'Download queued in Atlas · Love · clip.mp4' }).waitFor();
+  await dropToast(page).filter({ hasText: 'Download queued in Atlas · Favorite · clip.mp4' }).waitFor();
   await atlas.screenshot(page, 'screenshots/05-picked-love.png');
   assert.equal(atlas.desktop.reactions().length, before + 1, 'exactly one reaction request per drop');
   const file = await downloaded;
@@ -143,12 +143,12 @@ test('audio in a custom player (Alt+drag) and audio link are saved as audio; dis
 });
 
 test('an existing reaction is the picker default and is kept on timeout', async () => {
-  // clip.mp4 was saved as Love in the first test.
+  // clip.mp4 was saved as Favorite in the first test.
   const { body } = await dropOnZone(atlas, page, page.locator('#video-link'), {
     pick: null,
     beforePick: async () => {
       await page.locator('[data-atlas-drop-picker][data-default-reaction="love"]').waitFor();
-      await reactionPicker(page).filter({ hasText: 'Already Love in Atlas' }).waitFor();
+      await reactionPicker(page).filter({ hasText: 'Already Favorite in Atlas' }).waitFor();
     },
   });
   assert.equal(body.type, 'love');
@@ -193,7 +193,7 @@ test('an overlay above a player iframe saves the embed page as a video', async (
   assert.equal(body.referrer_url, embed);
   assert.deepEqual(body.metadata, { ...mediaPage(), asset_type: 'video', element_url: atlas.fixtures.url('/pages/about.html'),
     embed_url: embed, stream_fallback: true, title_text: 'Bars player' });
-  await dropToast(page).filter({ hasText: 'Download queued in Atlas · Love · Bars player' }).waitFor();
+  await dropToast(page).filter({ hasText: 'Download queued in Atlas · Favorite · Bars player' }).waitFor();
   const file = await downloaded;
   if (file) assert.deepEqual(file.transfer, { source_type: 'yt-dlp', url: embed });
   await wait(page, pause);

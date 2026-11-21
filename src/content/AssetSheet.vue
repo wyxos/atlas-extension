@@ -1,12 +1,8 @@
 <script setup>
 import {
-  Ban,
-  Heart,
   ImageIcon,
   Images,
   LoaderCircle,
-  Smile,
-  ThumbsUp,
   Video,
   Volume2,
   X,
@@ -16,6 +12,7 @@ import { assetSourceLabel, listReactionSheetAssets } from "./asset-sheet-model.j
 import { reactionFromBadgeShortcutEvent } from "./asset-shortcuts.js";
 import AssetSheetPreview from "./AssetSheetPreview.vue";
 import AssetRequestInfo from "./AssetRequestInfo.vue";
+import { reactionOptions } from "./reaction-options.js";
 
 const props = defineProps({
   collectionActive: { type: Boolean, default: false },
@@ -51,13 +48,6 @@ const assetTypes = {
   image: { icon: ImageIcon, label: "Image" },
   video: { icon: Video, label: "Video" },
 };
-
-const reactions = [
-  { icon: Heart, label: "Love", type: "love" },
-  { icon: ThumbsUp, label: "Like", type: "like" },
-  { icon: Ban, label: "Blacklist", type: "blacklist" },
-  { icon: Smile, label: "Funny", type: "funny" },
-];
 
 watch(isOpen, async (open) => {
   if (open) {
@@ -242,14 +232,11 @@ function sourceLabel(asset) {
 
               <div class="atlas-asset-sheet-reactions" role="group" :aria-label="`React to ${assetTypeFor(asset).label.toLowerCase()}`">
                 <button
-                  v-for="reaction in reactions"
+                  v-for="reaction in reactionOptions"
                   :key="reaction.type"
                   type="button"
                   class="atlas-asset-sheet-reaction"
-                  :class="{
-                    'atlas-asset-sheet-reaction-active': asset.activeReaction === reaction.type,
-                    [`atlas-asset-sheet-reaction-${reaction.type}`]: true,
-                  }"
+                  :data-reaction="reaction.type"
                   :disabled="asset.isBusy || asset.isDeleting"
                   :aria-pressed="asset.activeReaction === reaction.type"
                   :aria-label="reaction.label"

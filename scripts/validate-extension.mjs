@@ -336,7 +336,7 @@ if (contentBadge !== null) {
   expect(reactionIcons.includes('Heart'), 'src/content/AssetBadge.vue must render the love icon');
   expect(reactionIcons.includes('ThumbsUp'), 'src/content/AssetBadge.vue must render the like icon');
   expect(reactionIcons.includes('Ban'), 'src/content/AssetBadge.vue must render the blacklist icon');
-  expect(reactionIcons.includes('Smile'), 'src/content/AssetBadge.vue must render the funny icon');
+  expect(reactionIcons.includes('Laugh'), 'src/content/AssetBadge.vue must render the Atlas funny icon');
   expect(contentBadge.includes('ExternalLink'), 'src/content/AssetBadge.vue must render the Atlas file link icon');
   expect(contentBadge.includes('Trash2'), 'src/content/AssetBadge.vue must render the delete icon');
   expect(contentBadge.includes('LoaderCircle'), 'src/content/AssetBadge.vue must render loading spinners');
@@ -470,7 +470,7 @@ if (optionsStyles !== null) {
 const inputComponent = readText('src/components/ui/input/Input.vue');
 
 if (inputComponent !== null) {
-  expect(inputComponent.includes('focus-visible:ring'), 'src/components/ui/input/Input.vue must include component focus styling');
+  expect(inputComponent.includes('focus-visible:border-ring'), 'src/components/ui/input/Input.vue must mark keyboard focus on the input border');
 }
 
 const badgeComponent = readText('src/components/ui/badge/index.js');

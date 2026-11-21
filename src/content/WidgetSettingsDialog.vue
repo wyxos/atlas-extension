@@ -1,4 +1,5 @@
 <script setup>
+import { RotateCcw } from "@lucide/vue";
 import ExtensionDialog from "./ExtensionDialog.vue";
 import { closeTabModes } from "../shared/close-tab-preferences.js";
 
@@ -12,8 +13,8 @@ defineEmits(["cancel", "close-mode-change", "placement-reset"]);
 
 const closeOptions = [
   { label: "Off", value: closeTabModes.off },
-  { label: "After queue", value: closeTabModes.afterQueue },
-  { label: "On complete", value: closeTabModes.onComplete },
+  { label: "After download queues", value: closeTabModes.afterQueue },
+  { label: "After download completes", value: closeTabModes.onComplete },
 ];
 </script>
 
@@ -54,9 +55,11 @@ const closeOptions = [
       <button
         type="button"
         data-slot="alert-dialog-cancel"
+        class="atlas-widget-reset"
         :aria-disabled="!badge?.hasCustomPlacement"
         @click="badge?.hasCustomPlacement && $emit('placement-reset')"
       >
+        <RotateCcw :size="14" aria-hidden="true" />
         Reset position
       </button>
       <button type="button" data-slot="alert-dialog-action" data-autofocus @click="$emit('cancel')">

@@ -2,14 +2,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { getOverlayStyles } from '../src/content/overlay-styles.js';
+import { getDropZoneStyles } from '../src/content/drop-zone-styles.js';
+import { getReactionIconStyles } from '../src/content/reaction-icon-styles.js';
 
-test('uses Atlas reaction active colors and loading spinner styles', () => {
+test('widgets, asset sheet, referrer badges and drop picker use the same Atlas reaction styles', () => {
   const styles = getOverlayStyles();
 
-  assert.match(styles, /\.atlas-static-icon-love\.atlas-static-icon-active[\s\S]*background: #ef4444/);
-  assert.match(styles, /\.atlas-static-icon-like\.atlas-static-icon-active[\s\S]*background: #0466c8/);
-  assert.match(styles, /\.atlas-static-icon-blacklist\.atlas-static-icon-active[\s\S]*background: #8d0a0c/);
-  assert.match(styles, /\.atlas-static-icon-funny\.atlas-static-icon-active[\s\S]*background: #eab308/);
+  const reactions = getReactionIconStyles();
+  assert.ok(styles.includes(reactions));
+  assert.ok(getDropZoneStyles().includes(reactions));
+  assert.match(reactions, /\[data-reaction\] \{\s*--reaction-fill: var\(--destructive\)/);
+  assert.match(reactions, /\[data-reaction="like"\] \{\s*--reaction-fill: var\(--primary\)/);
+  assert.match(reactions, /\[data-reaction="funny"\] \{\s*--reaction-fill: var\(--accent\)/);
   assert.match(styles, /@keyframes atlas-badge-spin/);
   assert.match(styles, /\.atlas-static-spinner[\s\S]*animation: atlas-badge-spin/);
 });
@@ -20,7 +24,7 @@ test('uses a compact non-interactive referrer badge surface', () => {
   assert.match(styles, /\[data-atlas-referrer-badge\][\s\S]*height: 50px/);
   assert.match(styles, /\[data-atlas-referrer-badge\][\s\S]*width: 40px/);
   assert.match(styles, /\.atlas-referrer-reaction svg[\s\S]*height: 30px[\s\S]*width: 30px/);
-  assert.match(styles, /\.atlas-referrer-reaction-like[\s\S]*background: #0466c8/);
+  assert.match(styles, /\.atlas-referrer-reaction\)\[data-reaction\] \{\s*background-color: var\(--reaction-fill\)/);
   assert.match(styles, /\.atlas-referrer-progress/);
   assert.doesNotMatch(styles, /atlas-referrer-progress-text/);
   assert.doesNotMatch(styles, /atlas-referrer-timestamp/);

@@ -40,11 +40,8 @@ defineEmits(["dismiss", "pick"]);
         :key="reaction.type"
         type="button"
         class="atlas-static-icon"
-        :class="{
-          'atlas-static-icon-active': picker.defaultReaction === reaction.type,
-          [`atlas-static-icon-${reaction.type}`]: true,
-        }"
         :aria-label="reaction.label"
+        :aria-pressed="picker.defaultReaction === reaction.type"
         :title="reaction.label"
         :data-reaction="reaction.type"
         @click.stop.prevent="$emit('pick', reaction.type)"

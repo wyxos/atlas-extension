@@ -1,14 +1,12 @@
 <script setup>
 import {
-  Ban,
   ExternalLink,
   Focus,
-  Heart,
-  Smile,
-  ThumbsUp,
 } from "@lucide/vue";
+import { computed } from "vue";
+import { reactionOptions, reactionStatusLabel } from "./reaction-options.js";
 
-defineProps({
+const props = defineProps({
   badge: {
     type: Object,
     required: true,
@@ -17,26 +15,10 @@ defineProps({
 
 const iconSize = 30;
 
-const reactions = {
-  blacklist: {
-    icon: Ban,
-    label: "Blacklisted",
-  },
+const pageStatuses = {
   'current-page': {
     icon: Focus,
     label: "Current page",
-  },
-  funny: {
-    icon: Smile,
-    label: "Funny",
-  },
-  like: {
-    icon: ThumbsUp,
-    label: "Liked",
-  },
-  love: {
-    icon: Heart,
-    label: "Loved",
   },
   'opened-elsewhere': {
     icon: ExternalLink,
@@ -44,17 +26,15 @@ const reactions = {
   },
 };
 
-function statusFor(badge) {
-  return reactions[badge.activeReaction ?? badge.referrerStatus] ?? reactions.like;
-}
-
-function statusTypeFor(badge) {
-  return badge.activeReaction ?? badge.referrerStatus ?? 'like';
-}
+const status = computed(() => {
+  const reaction = reactionOptions.find(option => option.type === props.badge.activeReaction);
+  if (reaction) return { icon: reaction.icon, label: reactionStatusLabel(reaction.type), reaction: reaction.type };
+  return pageStatuses[props.badge.referrerStatus] ?? null;
+});
 
 function progressStyle(badge) {
   return {
-    width: `${badge.progressPercent}%`,
+    transform: `scaleX(${badge.progressPercent / 100})`,
   };
 }
 
@@ -71,20 +51,27 @@ function progressClass(badge) {
   >
     <div class="atlas-referrer-status">
       <span
+        v-if="status"
         class="atlas-referrer-reaction"
-        :class="`atlas-referrer-reaction-${statusTypeFor(badge)}`"
-        :aria-label="statusFor(badge).label"
-        :title="statusFor(badge).label"
+        :class="status.reaction ? undefined : `atlas-referrer-reaction-${badge.referrerStatus}`"
+        :data-reaction="status.reaction"
+        :aria-label="status.label"
+        :title="status.label"
       >
         <component
-          :is="statusFor(badge).icon"
+          :is="status.icon"
           :size="iconSize"
           :stroke-width="2"
         />
       </span>
     </div>
 
-    <div class="atlas-referrer-progress">
+    <div
+      class="atlas-referrer-progress"
+      role="progressbar"
+      aria-label="Download progress"
+      :aria-valuenow="badge.progressPercent"
+    >
       <div
         class="atlas-static-progress-fill"
         :class="progressClass(badge)"

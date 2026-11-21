@@ -204,10 +204,7 @@ function handleBadgeShortcut(event) {
           :key="reaction.type"
           type="button"
           class="atlas-static-icon"
-          :class="{
-            'atlas-static-icon-active': badge.activeReaction === reaction.type,
-            [`atlas-static-icon-${reaction.type}`]: true,
-          }"
+          :data-reaction="reaction.type"
           :disabled="badge.isBusy || badge.isDeleting || badge.isRatingSaving"
           :aria-label="reaction.label"
           :aria-pressed="badge.activeReaction === reaction.type"
@@ -237,6 +234,7 @@ function handleBadgeShortcut(event) {
             :key="rating.value"
             type="button"
             class="atlas-static-icon atlas-static-rating"
+            :data-rating="rating.value"
             :class="{ 'atlas-static-rating-draft': badge.draftRating === rating.value }"
             :disabled="badge.isBusy || badge.isDeleting"
             :aria-disabled="badge.isRatingSaving || undefined"

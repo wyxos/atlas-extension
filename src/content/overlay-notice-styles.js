@@ -15,9 +15,9 @@ export function getOverlayNoticeStyles() {
       gap: 12px;
       padding: 12px;
       border-radius: 4px;
-      background: #111827;
-      color: #f9fafb;
-      border: 1px solid #991b1b;
+      background: var(--card);
+      color: var(--card-foreground);
+      border: 1px solid var(--destructive);
       font: 500 13px/1.5 system-ui, sans-serif;
       pointer-events: auto;
       z-index: 2147483647;
@@ -34,10 +34,10 @@ export function getOverlayNoticeStyles() {
       font: inherit;
     }
     .atlas-static-close-error {
-      background: rgba(127, 29, 29, 0.94);
+      background: var(--destructive);
       bottom: 15px;
       box-sizing: border-box;
-      color: #fee2e2;
+      color: var(--destructive-foreground);
       font-size: 10px;
       font-weight: 600;
       left: 0;
@@ -50,7 +50,7 @@ export function getOverlayNoticeStyles() {
     }
 
     .atlas-static-close-mode-unavailable {
-      color: #fbbf24;
+      color: var(--content-warning);
       font-size: 10px;
       line-height: 1.3;
     }

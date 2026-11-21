@@ -20,7 +20,7 @@ export function getOverlayDragStyles() {
     .atlas-static-drag-handle:focus-visible {
       background: rgba(255, 255, 255, 0.2);
       color: #fff;
-      outline: 2px solid #0f85fa;
+      outline: 2px solid var(--ring);
       outline-offset: -2px;
     }
   `;

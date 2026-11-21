@@ -14,6 +14,7 @@ import {
 import './style.css';
 import { desktopConnectionStorageKey } from '../background/desktop-connection-state.js';
 import { requestDesktopDiagnostics } from '../shared/desktop-messages.js';
+import { applyAtlasDarkTheme } from '../shared/theme-tokens.js';
 import { observeNextTabsBatch, requestNextTabsLoad, requestNextTabsStop } from './load-next-tabs.js';
 import { describeDesktopStatus } from './desktop-status.js';
 import { openExtensionOptions } from './open-options.js';
@@ -27,6 +28,8 @@ import {
 import { initializeNextTabsLimit } from './load-next-tabs-limit.js';
 import { initializeNextTabsDelay } from './load-next-tabs-delay.js';
 import { sendBackgroundRequest } from '../content/background-api.js';
+
+applyAtlasDarkTheme();
 
 const scanButton = document.querySelector('#atlas-popup-scan');
 const loadNextTabsButton = document.querySelector('#atlas-popup-load-next-tabs');

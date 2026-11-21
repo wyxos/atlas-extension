@@ -1,10 +1,14 @@
-import { Ban, Heart, Smile, ThumbsUp } from '@lucide/vue';
+import { Ban, Heart, Laugh, ThumbsUp } from '@lucide/vue';
 
-// Atlas Desktop reaction types (extension_assets/reaction.rs validate_reaction)
-// in the order the asset badge shows them.
+// Atlas Feed's reaction order and labels. The extension contract calls Ban "blacklist".
 export const reactionOptions = Object.freeze([
-  { icon: Heart, label: 'Love', type: 'love' },
+  { icon: Heart, label: 'Favorite', type: 'love' },
   { icon: ThumbsUp, label: 'Like', type: 'like' },
-  { icon: Ban, label: 'Blacklist', type: 'blacklist' },
-  { icon: Smile, label: 'Funny', type: 'funny' },
+  { icon: Ban, label: 'Ban', type: 'blacklist' },
+  { icon: Laugh, label: 'Funny', type: 'funny' },
 ]);
+
+export function reactionStatusLabel(type) {
+  if (type === 'blacklist') return 'Blacklisted';
+  return reactionOptions.find(option => option.type === type)?.label ?? 'Reaction';
+}

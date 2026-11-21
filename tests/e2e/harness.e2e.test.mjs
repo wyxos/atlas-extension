@@ -32,10 +32,12 @@ test('popup and options pages open by chrome-extension:// URL and reflect the De
   const popup = await atlas.openPopup();
   await popup.locator('#atlas-popup-pairing-status').filter({ hasText: 'Paired' }).waitFor();
   await popup.locator('#atlas-popup-connection-status').filter({ hasText: 'Connected' }).waitFor();
+  assert.equal(await popup.locator('body').evaluate(element => globalThis.getComputedStyle(element).backgroundColor), 'rgb(0, 7, 20)');
   await popup.close();
   const options = await atlas.openOptions();
   assert.equal(await options.title(), 'Atlas Extension Options');
   await options.locator('#app *').first().waitFor();
+  assert.equal(await options.locator('body').evaluate(element => globalThis.getComputedStyle(element).backgroundColor), 'rgb(0, 7, 20)');
   await options.close();
 });
 

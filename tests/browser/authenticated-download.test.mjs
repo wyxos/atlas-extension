@@ -63,7 +63,7 @@ test('browser handoff preserves HttpOnly cookies and actual fetch/XHR bearer hea
         }), mode);
       console.log(`auth fixture: ${mode} request accepted`);
       const received = fixture.nextReaction();
-      await page.locator('[data-atlas-asset-badge="true"]').getByRole('button', { name: mode === 'fetch' ? 'Like' : 'Love', exact: true }).click();
+      await page.locator('[data-atlas-asset-badge="true"]').getByRole('button', { name: mode === 'fetch' ? 'Like' : 'Favorite', exact: true }).click();
       if (mode === 'xhr') await page.getByRole('button', { name: 'React + redownload', exact: true }).click();
       const [body] = await received;
       console.log(`auth fixture: ${mode} download handoff received`);
@@ -86,18 +86,18 @@ test('browser handoff preserves HttpOnly cookies and actual fetch/XHR bearer hea
       assert.equal(fragmentCookie.domain, 'localhost');
       assert.equal(fragmentCookie.path, '/media/');
       assert.equal(fragmentCookie.http_only, true);
-      if (mode === 'fetch') await page.locator('[data-atlas-asset-badge="true"] button.atlas-static-icon-like')
+      if (mode === 'fetch') await page.locator('[data-atlas-asset-badge="true"] button[data-reaction="like"]')
         .evaluate(button => new Promise((resolve, reject) => {
           // A bounded assertion deadline only. DOM events establish that the
           // accepted response reached Vue before the next reaction is clicked.
           const deadline = setTimeout(() => { observer.disconnect(); reject(new Error('Reaction response did not render')); }, 15000);
           const inspect = () => {
-            if (!button.disabled && button.classList.contains('atlas-static-icon-active')) {
+            if (!button.disabled && button.getAttribute('aria-pressed') === 'true') {
               globalThis.clearTimeout(deadline); observer.disconnect(); resolve();
             }
           };
           const observer = new globalThis.MutationObserver(inspect);
-          observer.observe(button, { attributes: true }); inspect();
+          observer.observe(button, { attributes: true, attributeFilter: ['aria-pressed', 'disabled'] }); inspect();
         }));
     }
     await page.evaluate(origin => {

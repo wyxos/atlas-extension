@@ -30,11 +30,11 @@ test('asset badge exposes a compact batch checkbox when available', () => {
 test('asset badge exposes settings and keeps the close tab controls in its page dialog', () => {
   const settings = fs.readFileSync(path.resolve(import.meta.dirname, '../src/content/WidgetSettingsDialog.vue'), 'utf8');
   assert.match(source, /aria-haspopup="dialog"/);
-  assert.doesNotMatch(source, /close-mode-change|After queue|On complete/);
+  assert.doesNotMatch(source, /close-mode-change|After download queues|After download completes/);
   assert.match(settings, /ExtensionDialog/);
   assert.match(settings, /Close tab/);
-  assert.match(settings, /After queue/);
-  assert.match(settings, /On complete/);
+  assert.match(settings, /After download queues/);
+  assert.match(settings, /After download completes/);
   assert.match(settings, /Reset position/);
 });
 

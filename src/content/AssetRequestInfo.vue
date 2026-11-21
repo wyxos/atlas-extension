@@ -1,6 +1,7 @@
 <script setup>
 import { Info } from '@lucide/vue';
 import { onBeforeUnmount, ref, watch } from 'vue';
+import { reactionOptions } from './reaction-options.js';
 
 const props = defineProps({
   asset: { type: Object, required: true },
@@ -76,10 +77,7 @@ onBeforeUnmount(() => cancelPreparation(false));
       <p>Preview only. Nothing is sent to Atlas. Cookie values are masked. The request is rebuilt when you react.</p>
       <label>Reaction
         <select v-model="reaction">
-          <option value="love">Love</option>
-          <option value="like">Like</option>
-          <option value="blacklist">Blacklist</option>
-          <option value="funny">Funny</option>
+          <option v-for="option in reactionOptions" :key="option.type" :value="option.type">{{ option.label }}</option>
         </select>
       </label>
       <label v-if="reaction !== 'blacklist'">Download

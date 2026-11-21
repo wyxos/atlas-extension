@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { before, after, test } from 'node:test';
+import { before, beforeEach, after, test } from 'node:test';
 import { chromium } from 'playwright';
 import { buildExtension } from '../../src/release-core.mjs';
 import { nestedLinksFixture } from './fixtures/nested-links.mjs';
@@ -23,6 +23,7 @@ before(async () => {
   await buildExtension({ channel: 'dev', destination: extension,
     root: path.resolve(import.meta.dirname, '../..'), testRuntime: descriptor });
 });
+beforeEach(() => fixture.resetFile());
 
 after(async () => {
   await fixture?.close();
@@ -47,7 +48,7 @@ for (const width of [1280, 460]) {
     const reacted = fixture.nextReaction();
     await page.locator('[data-atlas-asset-badge="true"]').getByRole('button', { name: 'Like', exact: true }).click();
     await reacted;
-    await page.locator('.atlas-static-icon-like.atlas-static-icon-active:not([disabled])').waitFor();
+    await page.locator('button[data-reaction="like"][aria-pressed="true"]:not([disabled])').waitFor();
     fixture.push('completed', 100, { reaction: true });
     const button = page.getByRole('button', { name: 'Open file in Atlas', exact: true });
     await button.waitFor({ state: 'visible' });
@@ -67,10 +68,10 @@ for (const width of [1280, 460]) {
 }
 
 const cases = [
-  { reaction: 'love', button: 'Love', label: 'Loved', width: 1280 },
-  { reaction: 'like', button: 'Like', label: 'Liked', width: 1280 },
+  { reaction: 'love', button: 'Favorite', label: 'Favorite', width: 1280 },
+  { reaction: 'like', button: 'Like', label: 'Like', width: 1280 },
   { reaction: 'funny', button: 'Funny', label: 'Funny', width: 1280 },
-  { reaction: 'like', button: 'Like', label: 'Liked', width: 460 },
+  { reaction: 'like', button: 'Like', label: 'Like', width: 460 },
 ];
 
 for (const scenario of cases) {
@@ -224,7 +225,7 @@ function badgeSnapshot(page, link) {
       ?.querySelector('[data-atlas-referrer-badge="true"]');
     if (!badge) return null;
     return { label: badge.querySelector('.atlas-referrer-reaction').getAttribute('aria-label'),
-      percent: Number.parseFloat(badge.querySelector('.atlas-static-progress-fill').style.width) };
+      percent: Number(badge.querySelector('.atlas-referrer-progress').getAttribute('aria-valuenow')) };
   });
 }
 
@@ -250,7 +251,7 @@ async function assertBadge(page, link, label, percent) {
       const badge = host?.shadowRoot?.querySelector('[data-atlas-referrer-badge="true"]');
       if (!badge) return;
       const actual = { label: badge.querySelector('.atlas-referrer-reaction').getAttribute('aria-label'),
-        percent: Number.parseFloat(badge.querySelector('.atlas-static-progress-fill').style.width) };
+        percent: Number(badge.querySelector('.atlas-referrer-progress').getAttribute('aria-valuenow')) };
       last = actual;
       if (actual.label === expected.label && actual.percent === expected.percent) {
         globalThis.clearTimeout(deadline);
