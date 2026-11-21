@@ -87,6 +87,23 @@ test('rejects a count change while collecting instead of silently returning a pa
   }), { code: 'BATCH_INCOMPLETE' });
 });
 
+test('stops before collecting another slide when the carousel leaves the lightbox', async () => {
+  const fixture = gallery();
+  fixture.carousel.parentElement = {};
+  const context = resolveAssetBatchContext({ element: fixture.images[0], locationContext, pageContext: slotProfile(locationContext.href) });
+  const collected = [];
+
+  await assert.rejects(collectAssetBatchItems(context, {
+    locationContext,
+    onItem(item) {
+      collected.push(item.asset.source);
+      fixture.carousel.parentElement = {};
+    },
+  }), { code: 'BATCH_POST_CHANGED' });
+  assert.deepEqual(collected, [mediaUrl(1)]);
+  assert.deepEqual(fixture.clicks, []);
+});
+
 test('enabled Reddit batch sends one ordered batch request; disabled sends only the selected image', async (t) => {
   const fixture = gallery({ current: 2, responsiveOnSelection: true });
   const messages = [];
@@ -207,6 +224,7 @@ function gallery({ count = 3, current = 1, order = null, missing = [], loadOnCli
     let source = missing.includes(page) ? null : page;
     const image = {
       tagName: 'IMG', naturalWidth: 640, naturalHeight: 800,
+      checkVisibility: () => true,
       ownerDocument: { location: locationContext },
       get src() { return source === null ? '' : mediaUrl(source).replace('1080', '640'); },
       get currentSrc() { return this.src; },
@@ -227,6 +245,7 @@ function gallery({ count = 3, current = 1, order = null, missing = [], loadOnCli
     slots.set(page, {
       getAttribute: () => `page-${page}`,
       querySelector(selector) { return selector === 'figure img' ? image : this.video ? {} : null; },
+      querySelectorAll(selector) { return selector === 'figure img' ? [image] : []; },
     });
   }
   return {

@@ -13,7 +13,7 @@ export function createSlotGallery(profile) {
     const carousel = element?.closest?.(spec.rootSelector);
     if (!postId || !carousel || carousel.getAttribute(spec.rootIdentityAttribute) !== `${spec.rootIdentityPrefix}${postId}`) return null;
     if (!element.closest(spec.assetAncestor) || gallerySize(carousel) < 2) return null;
-    return { available: true, provider: profile.provider, postId, carousel };
+    return { available: true, provider: profile.provider, postId, carousel, carouselParent: carousel.parentElement };
   }
   async function collect({ context, locationContext = globalThis.location, waitFor = waitForGalleryCondition,
     documentContext = context?.carousel?.ownerDocument ?? globalThis.document,
@@ -22,6 +22,7 @@ export function createSlotGallery(profile) {
     const assertCurrent = () => {
       assertActive();
       if (!carousel?.isConnected || itemId(locationContext?.href) !== context.postId
+        || carousel.parentElement !== context.carouselParent
         || carousel.getAttribute(spec.rootIdentityAttribute) !== `${spec.rootIdentityPrefix}${context.postId}`) throw galleryError('BATCH_POST_CHANGED');
     };
     assertCurrent();
@@ -38,13 +39,12 @@ export function createSlotGallery(profile) {
       throw galleryError('BATCH_INCOMPLETE');
     }
     const originalPage = position(carousel)?.page ?? null;
-    // An inactive slot can have a valid preview in src and srcset. Read its
-    // candidates only after selection when the provider wants the largest one.
     const imageSourcePreference = galleryImageSourcePreference(spec, locationContext);
-    const requiresSelection = imageSourcePreference === imageSourcePreferenceValues.highestSrcset;
+    // Choose the displayed image even when a site override requests its declared src.
+    const requiresSelection = [spec.sourceMode, imageSourcePreference].includes(imageSourcePreferenceValues.highestSrcset);
     const readSelectedItem = page => {
       if (requiresSelection && position(carousel)?.page !== page) return null;
-      return readPage(page, locationContext, inventory.current().slots, imageSourcePreference);
+      return readPage(page, locationContext, inventory.current().slots, { imageSourcePreference, requiresSelection });
     };
     const collection = createCollection({ onItem, onProgress, assertCurrent: () => {
       assertCurrent();
@@ -91,11 +91,11 @@ export function createSlotGallery(profile) {
     collection.assertUsable();
     return collection.result();
   }
-  function readPage(page, locationContext, slots, imageSourcePreference) {
+  function readPage(page, locationContext, slots, { imageSourcePreference, requiresSelection }) {
     const slot = slots.get(page);
     if (!slot) return null;
     if (slot.querySelector(spec.unsupportedSelector)) throw galleryError('BATCH_UNSUPPORTED_MEDIA');
-    const image = slot.querySelector(spec.imageSelector);
+    const image = requiresSelection ? renderedImage(slot, spec.imageSelector) : slot.querySelector(spec.imageSelector);
     if (!image) return null;
     const target = galleryMedia(image, spec, locationContext, imageSourcePreference);
     if (!target) return null;
@@ -156,6 +156,13 @@ export function createSlotGallery(profile) {
     if (position(carousel)?.page !== target) throw galleryError('BATCH_INCOMPLETE');
   }
   return { resolve, collect };
+}
+function renderedImage(slot, selector) {
+  // Some slides keep inline and viewer images mounted together. Use the
+  // displayed copy, and wait if the selected slide is still switching.
+  const images = [...slot.querySelectorAll(selector)].filter(image =>
+    image.checkVisibility?.({ visibilityProperty: true }) ?? image.getClientRects().length > 0);
+  return images.length === 1 ? images[0] : null;
 }
 function findAttribute(root, selector, attribute, value) {
   return [...(root?.querySelectorAll?.(selector) ?? [])].find(element => element.getAttribute(attribute) === value) ?? null;

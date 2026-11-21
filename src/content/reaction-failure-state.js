@@ -42,7 +42,7 @@ export function reactionFailureFromError(error) {
     BATCH_CANCELLED: 'Gallery collection stopped. Already queued items remain saved. Use Retry to continue.',
     GALLERY_REQUEST_PENDING: 'Another gallery request is awaiting acknowledgement. Retry when it finishes.',
     BATCH_COLLECTION_BUSY: 'Another gallery operation is active. Wait for it to finish, or retry or close its progress panel.',
-    BATCH_POST_CHANGED: 'The post changed. Start the batch again on the current post.',
+    BATCH_POST_CHANGED: 'The post or gallery view changed. Start the batch again on the current post.',
     BATCH_PROVIDER_CHANGED: 'The gallery provider changed while collecting images. Start the batch again on the current post.',
     BATCH_PROVIDER_UNAVAILABLE: 'The gallery provider is unavailable. Check that its plugin is enabled in Desktop, then retry.',
     BATCH_TOO_LARGE: 'A request exceeded Desktop’s 50-item segment limit. Update the extension and retry the gallery.',
