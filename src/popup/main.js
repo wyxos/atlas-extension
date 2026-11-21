@@ -14,7 +14,7 @@ import {
 import './style.css';
 import { desktopConnectionStorageKey } from '../background/desktop-connection-state.js';
 import { requestDesktopDiagnostics } from '../shared/desktop-messages.js';
-import { requestNextTabsLoad } from './load-next-tabs.js';
+import { observeNextTabsBatch, requestNextTabsLoad, requestNextTabsStop } from './load-next-tabs.js';
 import { describeDesktopStatus } from './desktop-status.js';
 import { openExtensionOptions } from './open-options.js';
 import { openServiceWorkerDetails } from './open-service-worker.js';
@@ -30,6 +30,8 @@ import { sendBackgroundRequest } from '../content/background-api.js';
 
 const scanButton = document.querySelector('#atlas-popup-scan');
 const loadNextTabsButton = document.querySelector('#atlas-popup-load-next-tabs');
+const loadNextTabsActionLabel = document.querySelector('#atlas-popup-load-next-tabs-action-label');
+const loadNextTabsStatus = document.querySelector('#atlas-popup-load-next-tabs-status');
 const loadNextTabsDecrementButton = document.querySelector('#atlas-popup-load-next-tabs-decrement');
 const loadNextTabsIncrementButton = document.querySelector('#atlas-popup-load-next-tabs-increment');
 const loadNextTabsLimitInput = document.querySelector('#atlas-popup-load-next-tabs-limit');
@@ -43,13 +45,16 @@ const openOptionsButton = document.querySelector('#atlas-popup-open-options');
 const actionStatusElement = document.querySelector('#atlas-popup-action-status');
 const connectionStatusElement = document.querySelector('#atlas-popup-connection-status');
 const pairingStatusElement = document.querySelector('#atlas-popup-pairing-status');
+let popupBusy = false;
+let nextTabsRequestPending = true;
+let nextTabsBatch = null;
 
 scanButton?.addEventListener('click', () => {
   void scanActiveTab().catch(() => { setActionStatus('The action failed. Try again.'); setBusy(false); });
 });
 
 loadNextTabsButton?.addEventListener('click', () => {
-  void loadNextTabs().catch(() => { setActionStatus('The action failed. Try again.'); setBusy(false); });
+  void changeNextTabsBatch();
 });
 
 copyTabLinksButton?.addEventListener('click', () => {
@@ -89,9 +94,22 @@ const nextTabsLimit = initializeNextTabsLimit({
   input: loadNextTabsLimitInput,
   decrementButton: loadNextTabsDecrementButton,
   incrementButton: loadNextTabsIncrementButton,
-  onError: setActionStatus,
+  onError: setNextTabsStatus,
 });
-const nextTabsDelay = initializeNextTabsDelay({ input: loadNextTabsDelayInput, onError: setActionStatus });
+const nextTabsDelay = initializeNextTabsDelay({ input: loadNextTabsDelayInput, onError: setNextTabsStatus });
+const nextTabsObserver = observeNextTabsBatch({
+  onChange(batch) {
+    if (batch || nextTabsBatch) setNextTabsStatus(batch ? nextTabsBatchMessage(batch) : '');
+    nextTabsBatch = batch;
+    renderNextTabsControls();
+  },
+  onError: setNextTabsStatus,
+});
+globalThis.addEventListener?.('unload', nextTabsObserver.dispose);
+void nextTabsObserver.ready.then(() => {
+  nextTabsRequestPending = false;
+  renderNextTabsControls();
+});
 void refreshDesktopStatus();
 
 async function scanActiveTab() {
@@ -104,17 +122,35 @@ async function scanActiveTab() {
   setBusy(false);
 }
 
-async function loadNextTabs() {
-  setBusy(true);
+async function changeNextTabsBatch() {
+  if (nextTabsRequestPending || popupBusy) return;
+  const previous = nextTabsBatch;
+  const stopping = previous?.phase === 'running';
+  nextTabsRequestPending = true;
+  renderNextTabsControls();
+
+  let error;
+  try {
+    const result = stopping
+      ? await requestNextTabsStop({ windowId: previous.windowId })
+      : await startNextTabsBatch();
+    if (!result.ok) error = result.error;
+  } catch {
+    error = 'The tab loading action failed. Try again.';
+  } finally {
+    // A saved transition may reach the popup even if its message reply is lost.
+    if (error && (nextTabsBatch === previous || (stopping && nextTabsBatch?.phase === 'running'))) {
+      setNextTabsStatus(error);
+    }
+    nextTabsRequestPending = false;
+    renderNextTabsControls();
+  }
+}
+
+async function startNextTabsBatch() {
+  setNextTabsStatus('Starting tab reloads…');
   await Promise.all([nextTabsLimit.ready, nextTabsDelay.ready]);
-  const limit = nextTabsLimit.normalize();
-
-  setActionStatus(`Loading next ${limit} tabs...`);
-
-  const result = await requestNextTabsLoad({ limit, delaySeconds: nextTabsDelay.value() });
-
-  setActionStatus(result.ok ? tabsLoadedMessage(result) : result.error);
-  setBusy(false);
+  return requestNextTabsLoad({ limit: nextTabsLimit.normalize(), delaySeconds: nextTabsDelay.value() });
 }
 
 async function copyOpenTabLinks() {
@@ -233,13 +269,9 @@ function sendRuntimeMessage(message) {
 }
 
 function setBusy(isBusy) {
+  popupBusy = isBusy;
   for (const control of [
     scanButton,
-    loadNextTabsButton,
-    loadNextTabsDecrementButton,
-    loadNextTabsIncrementButton,
-    loadNextTabsLimitInput,
-    loadNextTabsDelayInput,
     copyTabLinksButton,
     openClipboardLinksButton,
     reloadButton,
@@ -251,6 +283,25 @@ function setBusy(isBusy) {
       control.disabled = isBusy;
     }
   }
+  renderNextTabsControls();
+}
+
+function renderNextTabsControls() {
+  const running = nextTabsBatch?.phase === 'running';
+  const disabled = popupBusy || nextTabsRequestPending;
+  const label = running ? 'Stop loading tabs' : 'Load next tabs';
+  if (loadNextTabsButton) loadNextTabsButton.disabled = disabled;
+  if (loadNextTabsActionLabel && loadNextTabsActionLabel.textContent !== label) {
+    loadNextTabsActionLabel.textContent = label;
+  }
+  for (const control of [
+    loadNextTabsDecrementButton,
+    loadNextTabsIncrementButton,
+    loadNextTabsLimitInput,
+    loadNextTabsDelayInput,
+  ]) {
+    if (control) control.disabled = disabled || running;
+  }
 }
 
 function setActionStatus(message) {
@@ -259,19 +310,18 @@ function setActionStatus(message) {
   }
 }
 
-function tabsLoadedMessage(result) {
-  const activated = Number(result?.activated) || 0;
-  const reloaded = Number(result?.reloaded) || 0;
+function setNextTabsStatus(message) {
+  if (loadNextTabsStatus && loadNextTabsStatus.textContent !== message) loadNextTabsStatus.textContent = message;
+}
 
-  if (activated === 0 && reloaded === 0) {
-    return 'No tabs to load';
-  }
-
-  if (reloaded > 0) {
-    return reloaded === 1 ? 'Reloaded 1 tab' : `Reloaded ${reloaded} tabs`;
-  }
-
-  return activated === 1 ? 'Loaded 1 tab' : `Loaded ${activated} tabs`;
+function nextTabsBatchMessage({ phase, reloaded, total, failed, error }) {
+  const failures = failed > 0 ? `. ${failed} ${failed === 1 ? 'tab' : 'tabs'} failed to reload.` : '';
+  const progress = `${reloaded} of ${total} ${total === 1 ? 'tab' : 'tabs'}`;
+  if (error) return `${error} Reloaded ${progress}${failures || '.'}`;
+  if (phase === 'running') return `Reloaded ${progress}${failures}`;
+  if (phase === 'stopped') return `Stopped after reloading ${progress}${failures}`;
+  if (total === 0) return 'No tabs to load';
+  return `Reloaded ${reloaded} ${reloaded === 1 ? 'tab' : 'tabs'}${failures}`;
 }
 
 function copiedLinksMessage(result) {

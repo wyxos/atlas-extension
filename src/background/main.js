@@ -28,8 +28,8 @@ import { collectReactionRuntimeContext } from './reaction-runtime-context.js';
 import { createRequestSessionCapture } from './request-session-capture.js';
 import { withReactionPageContext } from './reaction-page-context.js';
 import { loadAssetSourcePreferences } from '../shared/asset-source-preferences.js';
-import { loadNextTabsFromActive } from './load-next-tabs.js';
-import { loadNextTabsRequestType } from '../shared/load-next-tabs-messages.js';
+import { createLoadNextTabsScheduler } from './load-next-tabs-scheduler.js';
+import { loadNextTabsRequestType, stopNextTabsLoadRequestType } from '../shared/load-next-tabs-messages.js';
 import { tabCounterSnapshotRequestType } from '../shared/tab-counter-messages.js';
 import { createDesktopContractError, serializeDesktopError } from '../shared/desktop-contract.js';
 import { reactionDiagnosticFromError, reactionFailureCodes, reactionMessageTypes, reactionRequestId } from '../shared/reaction-diagnostics.js';
@@ -41,6 +41,12 @@ import { createEventProbeRunner } from './event-probe-runtime.js';
 import { createPerformanceDiagnosticStore } from './performance-diagnostics.js';
 import { fanoutTabMessage } from './message-fanout.js';
 const openTabs = createOpenTabRegistry();
+const nextTabs = createLoadNextTabsScheduler();
+globalThis.chrome?.alarms?.onAlarm?.addListener(({ name }) => { void nextTabs.handleAlarm(name).catch(console.error); });
+globalThis.chrome?.windows?.onRemoved?.addListener((windowId) => { void nextTabs.removeWindow(windowId).catch(console.error); });
+void globalThis.chrome?.windows?.getAll?.()
+  .then((windows) => nextTabs.recover(windows.map(({ id }) => id)))
+  .catch(console.error);
 const requestSessionCapture = createRequestSessionCapture(); requestSessionCapture.bind();
 const performanceDiagnostics = createPerformanceDiagnosticStore();
 const browserPages = createBrowserReferrers(body => desktopRuntime.resolveBrowserPages(body), () => contentInterests);
@@ -158,13 +164,9 @@ globalThis.chrome?.runtime?.onMessage?.addListener?.((message, sender, sendRespo
     });
     return true;
   }
-  if (message?.type === loadNextTabsRequestType) {
-    void loadNextTabsFromActive({
-      activeTabId: message.activeTabId,
-      delaySeconds: message.delaySeconds,
-      limit: message.limit,
-      windowId: message.windowId,
-    })
+  if (message?.type === loadNextTabsRequestType || message?.type === stopNextTabsLoadRequestType) {
+    const request = message.type === loadNextTabsRequestType ? nextTabs.start(message) : nextTabs.stop(message.windowId);
+    void request
       .then((payload) => sendResponse({ ok: true, payload }))
       .catch((error) => sendResponse({
         error: error?.message ?? 'Tabs could not be loaded.',

@@ -1,37 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { loadNextTabsFromActive } from '../src/background/load-next-tabs.js';
+import { reloadNextTab } from '../src/background/load-next-tabs.js';
 import { reloadAllExtensionTabs } from '../src/background/extension-tabs.js';
 import { paceTabReload } from '../src/background/tab-reload-pacing.js';
 
 const flush = () => new Promise((resolve) => globalThis.setImmediate(resolve));
-
-test('next-tab loads accept a fractional delay and zero while still reloading in order', async (t) => {
-  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 0 });
-
-  for (const delaySeconds of [0.6, 0]) {
-    const start = Date.now();
-    const calls = [];
-    const tabsApi = {
-      query(_query, callback) {
-        callback([1, 2, 3].map((id) => ({ id, index: id - 1, active: id === 1 })));
-      },
-      reload(id, _options, callback) { calls.push([id, Date.now() - start]); callback(); },
-    };
-    const done = loadNextTabsFromActive({ tabsApi, runtime: {}, delaySeconds });
-    await flush();
-    if (delaySeconds > 0) {
-      assert.deepEqual(calls, [[2, 0]]);
-      t.mock.timers.tick(599);
-      await flush();
-      assert.deepEqual(calls, [[2, 0]]);
-      t.mock.timers.tick(1);
-    }
-    await flush();
-    assert.deepEqual(calls, [[2, 0], [3, delaySeconds * 1000]]);
-    await done;
-  }
-});
 
 test('both actions share a two-second cooldown when requested together', async (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 0 });
@@ -42,7 +15,7 @@ test('both actions share a two-second cooldown when requested together', async (
     },
     reload(id, _options, callback) { calls.push([id, Date.now()]); callback(); },
   };
-  const next = loadNextTabsFromActive({ tabsApi, runtime: {}, limit: 1 });
+  const next = reloadNextTab({ tabsApi, runtime: {}, tabId: 2 });
   const all = reloadAllExtensionTabs({ tabsApi, runtime: {} });
   await flush();
   assert.deepEqual(calls, [[2, 0]]);

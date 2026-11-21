@@ -1,19 +1,13 @@
-import {
-  loadNextTabsDefaultLimit,
-  normalizeLoadNextTabsDelaySeconds,
-  normalizeLoadNextTabsLimit,
-} from '../shared/load-next-tabs-messages.js';
+import { normalizeLoadNextTabsLimit } from '../shared/load-next-tabs-messages.js';
 import { paceTabReload } from './tab-reload-pacing.js';
 
-export async function loadNextTabsFromActive({
+export async function selectNextTabIds({
   activeTabId = null,
-  delaySeconds,
-  limit = loadNextTabsDefaultLimit,
-  runtime = globalThis.chrome?.runtime,
-  tabsApi = globalThis.chrome?.tabs,
-  windowId = null,
-  wait,
-} = {}) {
+  limit,
+  runtime,
+  tabsApi,
+  windowId,
+}) {
   if (
     typeof tabsApi?.query !== 'function'
     || typeof tabsApi?.reload !== 'function'
@@ -21,8 +15,6 @@ export async function loadNextTabsFromActive({
     throw new Error('Chrome tabs API is unavailable.');
   }
 
-  const normalizedLimit = normalizeLoadNextTabsLimit(limit);
-  const delayMs = normalizeLoadNextTabsDelaySeconds(delaySeconds) * 1000;
   const tabs = await queryTabs({ runtime, tabsApi, windowId });
   const activeTab = findActiveTab(tabs, activeTabId);
 
@@ -30,26 +22,21 @@ export async function loadNextTabsFromActive({
     throw new Error('No active tab is available.');
   }
 
-  const tabsToLoad = tabs
+  return tabs
     .filter((tab) => Number.isInteger(tab?.id) && Number.isInteger(tab?.index))
     .filter((tab) => tab.id !== activeTab.id && tab.index > activeTab.index)
     .sort((left, right) => left.index - right.index)
-    .slice(0, normalizedLimit);
+    .slice(0, normalizeLoadNextTabsLimit(limit))
+    .map((tab) => tab.id);
+}
 
-  const loadedTabIds = [];
-  let failed = 0;
-  for (const tab of tabsToLoad) {
-    try {
-      await paceTabReload({ tabsApi, wait, delayMs }, () => reloadTab({ runtime, tabId: tab.id, tabsApi }));
-      loadedTabIds.push(tab.id);
-    } catch {
-      failed += 1;
-    }
+export async function reloadNextTab({ runtime, tabId, tabsApi, delayMs }) {
+  try {
+    await paceTabReload({ tabsApi, delayMs }, () => reloadTab({ runtime, tabId, tabsApi }));
+    return true;
+  } catch {
+    return false;
   }
-  if (failed > 0) {
-    throw new Error(`Reloaded ${loadedTabIds.length} tabs; ${failed} tabs could not be reloaded. Try again.`);
-  }
-  return { activated: 0, limit: normalizedLimit, reloaded: loadedTabIds.length, restored: false, tabIds: loadedTabIds };
 }
 
 function queryTabs({ runtime, tabsApi, windowId }) {
@@ -71,10 +58,6 @@ function queryTabs({ runtime, tabsApi, windowId }) {
 }
 
 function reloadTab({ runtime, tabId, tabsApi }) {
-  if (!Number.isInteger(tabId) || typeof tabsApi?.reload !== 'function') {
-    return Promise.resolve(0);
-  }
-
   return new Promise((resolve, reject) => {
     const callback = () => {
       const error = runtime?.lastError?.message;
@@ -85,7 +68,7 @@ function reloadTab({ runtime, tabId, tabsApi }) {
         return;
       }
 
-      resolve(1);
+      resolve();
     };
 
     if (tabsApi.reload.length >= 3) {

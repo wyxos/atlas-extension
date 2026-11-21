@@ -5,6 +5,7 @@
   "description": "Browser capture companion for Atlas Desktop.",
   "version": "3.7.0",
   "permissions": [
+    "alarms",
     "storage",
     "tabs",
     "webNavigation",

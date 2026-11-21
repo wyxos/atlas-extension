@@ -35,6 +35,7 @@ test('declares scripting permission for post-reload loaded-tab prompts', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
 
   assert.deepEqual(manifest.permissions, [
+    'alarms',
     'storage',
     'tabs',
     'webNavigation',

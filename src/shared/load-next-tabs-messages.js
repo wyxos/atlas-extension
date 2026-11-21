@@ -2,9 +2,15 @@ export const loadNextTabsDefaultLimit = 10;
 export const loadNextTabsMinLimit = 1;
 export const loadNextTabsMaxLimit = 99;
 export const loadNextTabsDefaultDelaySeconds = 2;
-// Keep the pacing for up to 99 tabs within Chrome's five-minute request limit.
-export const loadNextTabsMaxDelaySeconds = 3;
+export const loadNextTabsMaxDelaySeconds = 120;
 export const loadNextTabsRequestType = 'atlas-extension.load-next-tabs';
+export const stopNextTabsLoadRequestType = 'atlas-extension.stop-next-tabs-load';
+
+const batchKeyPrefix = 'atlasExtensionNextTabsBatch:';
+
+export function loadNextTabsBatchStorageKey(windowId) {
+  return `${batchKeyPrefix}${windowId}`;
+}
 
 export function normalizeLoadNextTabsDelaySeconds(value) {
   if (typeof value !== 'number' && (typeof value !== 'string' || value.trim() === '')) {

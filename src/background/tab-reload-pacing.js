@@ -1,5 +1,5 @@
 const reloadQueues = new WeakMap();
-const defaultReloadDelayMs = 2000;
+export const defaultReloadDelayMs = 2000;
 
 // Reload callbacks acknowledge the request, not page readiness. A one-shot
 // cooldown limits browser load; page events cannot guarantee this spacing.

@@ -75,10 +75,13 @@
           />
         </div>
       </div>
-      <button id="atlas-popup-load-next-tabs" class="atlas-popup__button atlas-popup__button--secondary" type="button">
-        <span data-atlas-popup-icon="load-tabs" aria-hidden="true"></span>
-        <span>Load next tabs</span>
-      </button>
+      <div class="atlas-popup__tab-action">
+        <button id="atlas-popup-load-next-tabs" class="atlas-popup__button atlas-popup__button--secondary" type="button" disabled>
+          <span data-atlas-popup-icon="load-tabs" aria-hidden="true"></span>
+          <span id="atlas-popup-load-next-tabs-action-label">Load next tabs</span>
+        </button>
+        <p id="atlas-popup-load-next-tabs-status" class="atlas-popup__status atlas-popup__tab-status" role="status" aria-live="polite"></p>
+      </div>
       <button id="atlas-popup-copy-tab-links" class="atlas-popup__button atlas-popup__button--secondary" type="button">
         <span data-atlas-popup-icon="copy-links" aria-hidden="true"></span>
         <span>Copy open links</span>

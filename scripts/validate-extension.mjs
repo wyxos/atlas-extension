@@ -81,9 +81,10 @@ if (manifest !== null) {
   expect(/^\d+\.\d+\.\d+$/.test(manifest.version ?? ''), 'manifest.json must use a three-part version');
   expect(manifest.options_ui?.page === 'options.html', 'manifest.json must point options_ui.page to options.html');
   expect(manifest.options_ui?.open_in_tab === true, 'manifest.json options_ui.open_in_tab must be true');
-  expect(Array.isArray(manifest.permissions), 'manifest.json must request storage, tabs, cookies, scripting, and clipboard permissions');
+  expect(Array.isArray(manifest.permissions), 'manifest.json must declare the extension permissions');
   expect(
     JSON.stringify(manifest.permissions) === JSON.stringify([
+      'alarms',
       'storage',
       'tabs',
       'webNavigation',
@@ -93,7 +94,7 @@ if (manifest !== null) {
       'clipboardRead',
       'clipboardWrite',
     ]),
-    'manifest.json must request storage, tabs, cookies, scripting, and clipboard permissions for config, event relay, authenticated downloads, reload prompts, and popup link clipboard actions',
+    'manifest.json must include alarms for scheduled tab reloads, alongside the config, event relay, download, reload prompt, and clipboard permissions',
   );
   expect(
     JSON.stringify(manifest.icons) === JSON.stringify({
@@ -409,7 +410,7 @@ if (backgroundMain !== null) {
   );
   expect(backgroundMain.includes('open-referrer-counts'), 'src/background/main.js must serve open referrer tab counts');
   expect(backgroundMain.includes('open-tab-counts-changed'), 'src/background/main.js must broadcast open tab count changes');
-  expect(backgroundMain.includes('loadNextTabsFromActive'), 'src/background/main.js must handle popup next-tabs load requests');
+  expect(backgroundMain.includes('createLoadNextTabsScheduler'), 'src/background/main.js must handle popup next-tabs load requests');
   expect(backgroundMain.includes('handleExtensionReloadRequest'), 'src/background/main.js must handle popup extension reload requests');
   expect(backgroundMain.includes('handleExtensionReloadUpdate'), 'src/background/main.js must handle Chrome extension reload updates');
   expect(backgroundMain.includes('deliverPendingExtensionReloadNotice'), 'src/background/main.js must deliver pending reload notices');
@@ -422,7 +423,7 @@ if (backgroundExtensionReload !== null) {
 }
 
 if (backgroundLoadNextTabs !== null) {
-  expect(backgroundLoadNextTabs.includes('loadNextTabsDefaultLimit'), 'src/background/load-next-tabs.js must cap next-tab reload count');
+  expect(backgroundLoadNextTabs.includes('normalizeLoadNextTabsLimit'), 'src/background/load-next-tabs.js must cap next-tab reload count');
   expect(backgroundLoadNextTabs.includes('tabsApi.reload'), 'src/background/load-next-tabs.js must reload tabs through Chrome tabs API');
   expect(!backgroundLoadNextTabs.includes('tabsApi.update'), 'src/background/load-next-tabs.js must preserve the active tab');
 }

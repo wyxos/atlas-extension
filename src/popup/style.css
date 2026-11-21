@@ -146,6 +146,10 @@ body {
   gap: 12px;
 }
 
+.atlas-popup__tab-action {
+  display: grid;
+}
+
 .atlas-popup__label {
   color: var(--atlas-popup-muted);
   font-size: 12px;
@@ -219,6 +223,14 @@ body {
   color: var(--atlas-popup-muted);
   font-size: 12px;
   line-height: 1.35;
+}
+
+.atlas-popup__tab-status {
+  min-height: 0;
+}
+
+.atlas-popup__tab-status:not(:empty) {
+  margin-top: 6px;
 }
 
 .atlas-popup__button-description {
