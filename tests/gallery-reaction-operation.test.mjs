@@ -4,11 +4,11 @@ import { createGalleryReactionOperation } from '../src/content/gallery-reaction-
 
 const item = index => ({ asset: { source: `https://media.example.test/${index}.jpg`, type: 'image' },
   referrerUrl: `https://gallery.example.test/item?slide=${index}`, source: 'gallery.example.test' });
-function fixture(count, { unknown = false, onCapture, submit, acknowledge } = {}) {
+function fixture(count, { unknown = false, onCapture, submit, acknowledge, draftRatings } = {}) {
   const requests = [];
   const progress = [];
   let validated = 0;
-  const operation = createGalleryReactionOperation({ batchContext: {}, event: { type: 'like' }, downloadAction: 'download' }, {
+  const operation = createGalleryReactionOperation({ batchContext: {}, event: { type: 'like' }, downloadAction: 'download', draftRatings }, {
     operationId: 'synthetic-operation',
     acknowledge,
     validate: async () => { validated += 1; },
@@ -34,6 +34,19 @@ function response(request) {
     file: { id: 1, url: value.asset.source, title: 'excluded from retained results' },
     download: { requested: true, status: 'queued' }, reaction: { type: request.reactionType } })) };
 }
+
+test('a gallery reaction carries a draft only on its matching item and retains the confirmed rating', async () => {
+  const f = fixture(3, { draftRatings: new Map([[item(2).asset.source, 'sketchy']]), submit(request) {
+    const result = response(request);
+    result.items[1].file.content_rating = 'sketchy';
+    result.items[1].file.content_rating_revision = 5;
+    return result;
+  } });
+  const result = await f.run();
+  assert.deepEqual(f.requests[0].items.map(value => value.contentRating), [undefined, 'sketchy', undefined]);
+  assert.equal(result.items[1].file.content_rating, 'sketchy');
+  assert.equal(result.items[1].file.content_rating_revision, 5);
+});
 
 for (const count of [51, 200, 213, 1001]) {
   test(`queues all ${count} gallery items in sequential segments of at most 50`, async () => {

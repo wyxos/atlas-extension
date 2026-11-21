@@ -118,5 +118,49 @@ export function getOverlayDialogStyles() {
       background: rgba(255, 255, 255, 0.2);
       outline: none;
     }
+
+    [data-atlas-widget-settings] {
+      opacity: 0;
+      transition: opacity 150ms ease, display 150ms allow-discrete, overlay 150ms allow-discrete;
+    }
+
+    [data-atlas-widget-settings][open] { opacity: 1; }
+
+    @starting-style {
+      [data-atlas-widget-settings][open] { opacity: 0; }
+    }
+
+    [data-atlas-widget-settings]:not([open]) :is([data-slot="alert-dialog-overlay"], [data-slot="alert-dialog-content"]) {
+      pointer-events: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      [data-atlas-widget-settings] { transition: none; }
+    }
+
+    .atlas-widget-setting { display: grid; gap: 7px; }
+    .atlas-widget-setting-label { font-weight: 700; }
+    .atlas-widget-setting-options { display: flex; flex-wrap: wrap; gap: 4px; }
+    .atlas-widget-setting-options button {
+      appearance: none;
+      background: rgb(255 255 255 / 9%);
+      border: 0;
+      border-radius: 4px;
+      color: inherit;
+      cursor: pointer;
+      font: inherit;
+      min-height: 34px;
+      padding: 0 10px;
+    }
+    .atlas-widget-setting-options button:hover:not(:disabled) { background: rgb(255 255 255 / 18%); }
+    .atlas-widget-setting-options button[aria-pressed="true"] { background: #0f766e; }
+    .atlas-widget-setting-options button:disabled,
+    [data-atlas-widget-settings] button[aria-disabled="true"] { cursor: default; opacity: 0.55; }
+    .atlas-widget-setting p, .atlas-widget-setting-error { color: #fecaca; margin: 0; }
+    [data-atlas-widget-settings] button:focus-visible { outline: 2px solid #7dd3fc; outline-offset: -2px; }
+
+    @media (pointer: coarse) {
+      [data-atlas-widget-settings] button { min-height: 44px; }
+    }
   `;
 }

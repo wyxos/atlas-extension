@@ -1,3 +1,5 @@
+import { mergeAssetState } from './asset-state.js';
+
 const statusRequestBatchSize = 300;
 
 export function createStatusCheckQueue({
@@ -85,7 +87,10 @@ export function createStatusCheckQueue({
 
   function markAssetSourceChecked(source, state = null) {
     checkedAssetSources.add(source);
-    cachedAssetStates.set(source, state);
+    const current = cachedAssetStates.get(source);
+    const next = current && state ? mergeAssetState(current, state) : state;
+    cachedAssetStates.set(source, next);
+    return next;
   }
 
   function markReferrerUrlChecked(referrerUrl, state = null) {
@@ -207,10 +212,9 @@ export function createStatusCheckQueue({
     for (const assetUrl of assetUrls) {
       const state = payload.assets?.[assetUrl] ?? null;
 
-      checkedAssetSources.add(assetUrl);
-      cachedAssetStates.set(assetUrl, state);
-      if (state !== null) {
-        applyAssetState(assetUrl, state);
+      const next = markAssetSourceChecked(assetUrl, state);
+      if (next !== null) {
+        applyAssetState(assetUrl, next);
       } else {
         clearAssetState(assetUrl);
       }
@@ -240,9 +244,7 @@ export function createStatusCheckQueue({
         cachedReferrerStates.set(matchItem.targetKey, state);
         applyReferrerState(matchItem.targetKey, state);
       } else {
-        checkedAssetSources.add(matchItem.targetKey);
-        cachedAssetStates.set(matchItem.targetKey, state);
-        applyAssetState(matchItem.targetKey, state);
+        applyAssetState(matchItem.targetKey, markAssetSourceChecked(matchItem.targetKey, state));
       }
     }
   }

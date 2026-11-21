@@ -128,6 +128,7 @@ export function createDesktopTransport(options = {}) {
 
   function reaction(credentials, body, requestOptions = {}) {
     requireBrowserSessionCapability(credentials, body);
+    if (body.content_rating) requireRatingCapability(credentials);
     return request('/v1/reactions', {
       ...requestOptions,
       body,
@@ -139,6 +140,7 @@ export function createDesktopTransport(options = {}) {
 
   function reactionBatch(credentials, body, requestOptions = {}) {
     requireBrowserSessionCapability(credentials, body);
+    if (body.items?.some(item => item.content_rating)) requireRatingCapability(credentials);
     return request('/v1/reactions/batch', {
       ...requestOptions,
       body,
@@ -157,6 +159,16 @@ export function createDesktopTransport(options = {}) {
       },
       credentials,
       method: 'DELETE',
+      mutation: true,
+    });
+  }
+
+  function rateFile(credentials, fileId, contentRating) {
+    requireRatingCapability(credentials);
+    return request(`/v1/files/${normalizeFileId(fileId)}/content-rating`, {
+      body: { content_rating: contentRating },
+      credentials,
+      method: 'PATCH',
       mutation: true,
     });
   }
@@ -289,6 +301,7 @@ export function createDesktopTransport(options = {}) {
     openFile,
     openBrowserContainer,
     pair,
+    rateFile,
     reaction,
     reactionFailure,
     reactionBatch,
@@ -362,6 +375,12 @@ function requireBackgroundOpenCapability(credentials, activate) {
   if (activate === false && !hasDesktopCapability(credentials, desktopCapabilities.backgroundTabOpen)) {
     throw createDesktopContractError('DESKTOP_CAPABILITY_REQUIRED',
       'Update Atlas Desktop and reconnect the extension to open background tabs.', false);
+  }
+}
+
+function requireRatingCapability(credentials) {
+  if (!hasDesktopCapability(credentials, desktopCapabilities.assetContentRating)) {
+    throw createDesktopContractError('DESKTOP_CAPABILITY_REQUIRED', 'Update Atlas Desktop to save content ratings.', false);
   }
 }
 

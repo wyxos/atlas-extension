@@ -19,10 +19,12 @@ export function createWidgetPlacementRuntime({
   getElement,
   getLocationHref,
   refresh,
-  reportFailure,
+  onStatus = () => {},
   savePlacement,
 }) {
   let preferences = { positionsBySiteDomain: {}, version: 1 };
+  let resetting = false;
+  let pendingSave = Promise.resolve();
 
   function placementForCurrentSite() {
     return placementForSiteDomain(preferences, getLocationHref());
@@ -43,7 +45,7 @@ export function createWidgetPlacementRuntime({
   async function change(event) {
     const element = getElement(event.id);
     const domain = siteDomain(getLocationHref());
-    if (element === undefined || domain === '') return;
+    if (element === undefined || domain === '' || resetting) return;
     const current = placementForSiteDomain(preferences, domain) ?? defaultPlacement;
     let placement;
     if (Number.isFinite(event.deltaXRatio) || Number.isFinite(event.deltaYRatio)) {
@@ -66,14 +68,34 @@ export function createWidgetPlacementRuntime({
     };
     refresh();
     if (event.commit !== true) return;
-    try {
-      await savePlacement({ placement, siteDomain: domain });
-    } catch (error) {
-      preferences = await loadOverlayPlacementPreferences();
-      refresh();
-      reportFailure(event.id, error?.message ?? 'Atlas Desktop is unavailable.');
-    }
+    onStatus(event.id, { widgetPlacementError: null });
+    await persist(event.id, domain, placement);
   }
 
-  return { applyStorageChange, change, initialize, placementForCurrentSite };
+  async function reset({ id }) {
+    const domain = siteDomain(getLocationHref());
+    if (resetting || placementForSiteDomain(preferences, domain) === null) return;
+    resetting = true;
+    onStatus(id, { widgetPlacementError: null });
+    const positionsBySiteDomain = { ...preferences.positionsBySiteDomain };
+    delete positionsBySiteDomain[domain];
+    preferences = { ...preferences, positionsBySiteDomain };
+    refresh();
+    await persist(id, domain, null);
+    resetting = false;
+  }
+
+  function persist(id, siteDomain, placement) {
+    const current = pendingSave.then(() => savePlacement({ placement, siteDomain })).catch(async (error) => {
+      const stored = await loadOverlayPlacementPreferences();
+      if (pendingSave !== current) return;
+      preferences = stored;
+      refresh();
+      onStatus(id, { widgetPlacementError: `Widget position was not saved · ${error?.message ?? 'Atlas Desktop is unavailable.'}` });
+    });
+    pendingSave = current;
+    return current;
+  }
+
+  return { applyStorageChange, change, initialize, placementForCurrentSite, reset };
 }

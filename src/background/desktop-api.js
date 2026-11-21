@@ -23,6 +23,7 @@ function previewRequest(path, body) {
 
 export function postAssetReaction({
   asset,
+  contentRating,
   credentials,
   downloadAction,
   reactionType,
@@ -36,6 +37,7 @@ export function postAssetReaction({
   const referrerIdentity = deriveReferrerMatchIdentity({ referrerUrl, preferences });
   return transport.reaction(credentials, {
     asset_url: asset.source,
+    ...(contentRating ? { content_rating: contentRating } : {}),
     ...(asset.providerIdentity ? { provider_identity: asset.providerIdentity } : {}),
     ...(asset.matchIdentity ? { match_identity: asset.matchIdentity } : {}),
     ...(referrerIdentity ? { referrer_match_identity: referrerIdentity } : {}),
@@ -247,6 +249,7 @@ function captureMetadata(asset) {
 function normalizeBatchItems(items, preferences) {
   return (items ?? []).map((item) => ({
     asset_url: item.asset?.source,
+    ...(item.contentRating ? { content_rating: item.contentRating } : {}),
     ...(item.asset?.providerIdentity ? { provider_identity: item.asset.providerIdentity } : {}),
     ...(item.asset?.matchIdentity ? { match_identity: item.asset.matchIdentity } : {}),
     ...(item.referrerUrl ? { referrer_match_identity: deriveReferrerMatchIdentity({ referrerUrl: item.referrerUrl, preferences }) } : {}),

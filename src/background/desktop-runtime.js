@@ -286,8 +286,11 @@ export function createDesktopRuntime(options = {}) {
 
   async function updateWidgetPlacement(siteDomain, placement) {
     const { credentials } = await requestContext();
+    if (placement === null && !hasDesktopCapability(credentials, desktopCapabilities.widgetPlacementReset)) {
+      throw createDesktopContractError('DESKTOP_CAPABILITY_REQUIRED', 'Update Atlas Desktop to reset the widget position.', false);
+    }
     return transport.updateWidgetPlacement(credentials, {
-      placement: {
+      placement: placement === null ? null : {
         x_ratio: placement?.xRatio,
         y_ratio: placement?.yRatio,
       },

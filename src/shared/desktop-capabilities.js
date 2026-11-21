@@ -1,6 +1,7 @@
 export const desktopConnectionStorageKey = 'atlasDesktopConnection';
 
 export const desktopCapabilities = Object.freeze({
+  assetContentRating: 'asset-content-rating-v1',
   batchProviderPreference: 'batch-provider-preference',
   closeTabMode: 'close-tab-mode',
   browserProviders: 'browser-provider-resolution-v1',
@@ -9,6 +10,7 @@ export const desktopCapabilities = Object.freeze({
   browserRootTabs: 'browser-root-tabs-v1',
   browserAuthenticatedDownload: 'browser-authenticated-download-v1',
   pairingName: 'pairing-name-v1',
+  widgetPlacementReset: 'widget-placement-reset-v1',
 });
 
 export const requiredDesktopCapabilities = Object.freeze([

@@ -27,15 +27,15 @@ test('asset badge exposes a compact batch checkbox when available', () => {
   assert.match(source, /badge\.batch\.unsupportedMessage/);
 });
 
-test('asset badge exposes the close tab mode selector', () => {
-  assert.match(source, /badge\.closeTab\?\.available/);
-  assert.match(source, /Close tab mode/);
-  assert.match(source, /close-mode-change/);
-  assert.match(source, /Close tab:/);
-  assert.match(source, /After queue/);
-  assert.match(source, /On complete/);
-  assert.match(source, /!badge\.closeTab\.supported/);
-  assert.match(source, /badge\.closeTab\.unsupportedMessage/);
+test('asset badge exposes settings and keeps the close tab controls in its page dialog', () => {
+  const settings = fs.readFileSync(path.resolve(import.meta.dirname, '../src/content/WidgetSettingsDialog.vue'), 'utf8');
+  assert.match(source, /aria-haspopup="dialog"/);
+  assert.doesNotMatch(source, /close-mode-change|After queue|On complete/);
+  assert.match(settings, /ExtensionDialog/);
+  assert.match(settings, /Close tab/);
+  assert.match(settings, /After queue/);
+  assert.match(settings, /On complete/);
+  assert.match(settings, /Reset position/);
 });
 
 test('asset badge renders actionable failure copy without a failed zero-percent state', () => {

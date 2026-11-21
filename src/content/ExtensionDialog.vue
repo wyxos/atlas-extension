@@ -17,7 +17,7 @@ const focusableSelector = [
 const props = defineProps({
   description: {
     type: String,
-    required: true,
+    default: "",
   },
   open: {
     type: Boolean,
@@ -27,6 +27,8 @@ const props = defineProps({
     type: null,
     required: false,
   },
+  returnFocus: { type: null, default: null },
+  settings: { type: Boolean, default: false },
   title: {
     type: String,
     required: true,
@@ -44,7 +46,7 @@ let previousActiveElement = null;
 
 watch(() => [props.open, props.title, props.description], async ([open]) => {
   if (open) {
-    previousActiveElement ??= activeElementForDialog();
+    previousActiveElement ??= props.returnFocus ?? activeElementForDialog();
     await nextTick();
     if (!props.open || !modal.value) return;
     // Native modal dialogs occupy the browser top layer, above host-page
@@ -119,13 +121,14 @@ function activeElementForDialog() {
 
 <template>
   <Teleport
-    v-if="open"
+    v-if="open || settings"
     :to="portalTarget ?? 'body'"
     :disabled="portalTarget == null"
   >
     <dialog
       ref="modal"
       data-atlas-extension-dialog-root
+      :data-atlas-widget-settings="settings || undefined"
       @cancel.prevent="emit('cancel')"
       @keydown.capture="handleKeydown"
     >
@@ -136,10 +139,10 @@ function activeElementForDialog() {
       <section
         ref="dialog"
         data-slot="alert-dialog-content"
-        role="alertdialog"
+        :role="settings ? 'dialog' : 'alertdialog'"
         aria-modal="true"
         :aria-labelledby="titleId"
-        :aria-describedby="descriptionId"
+        :aria-describedby="description ? descriptionId : undefined"
         tabindex="-1"
         @click.stop
       >
@@ -151,6 +154,7 @@ function activeElementForDialog() {
             {{ title }}
           </h2>
           <p
+            v-if="description"
             :id="descriptionId"
             data-slot="alert-dialog-description"
           >

@@ -34,8 +34,10 @@ export const desktopCapabilities = Object.freeze([
   'extension-diagnostics-cookie-flags-v1', 'asset-status', 'reactions', 'reaction-batches', 'file-delete',
   'file-open', 'asset-match-rules', 'browser-provider-resolution-v1', 'browser-container-actions-v1',
   'browser-authenticated-download-v1', 'pairing-name-v1',
+  'asset-content-rating-v1', 'widget-placement-reset-v1',
 ]);
 const reactionTypes = new Set(['love', 'like', 'funny', 'blacklist']);
+const ratings = new Set(['sfw', 'sketchy', 'nsfw']);
 const downloadActions = new Set(['queue', 'skip', 'force']);
 // AssetMetadata in extension_assets.rs has no deny_unknown_fields: unknown
 // keys are accepted and dropped. The mock records both views.
@@ -89,6 +91,9 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
   const files = new Map();
   const log = [];
   const unexpected = [];
+  const positionsBySiteDomain = {};
+  const modesBySiteDomain = {};
+  let policyRevision = 1;
   let sequence = 0;
   let nextFileId = 100;
   let origin;
@@ -144,10 +149,27 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
         return ok(200, { client_name: client.client_name });
       }
       if (request.method === 'GET' && apiPath === '/v1/runtime-policy') {
-        return ok(200, { revision: 1, settings: { schemaVersion: 1, settings: {
+        return ok(200, { revision: policyRevision, settings: { schemaVersion: 1, settings: {
           assetSourcePreferences: { version: 3, domains: [], profiles: [] },
-          closeTabPreferences: { version: 1, modesBySiteDomain: {} },
+          closeTabPreferences: { version: 1, modesBySiteDomain },
+          overlayPlacementPreferences: { version: 1, positionsBySiteDomain },
         } } });
+      }
+      if (request.method === 'PUT' && apiPath === '/v1/runtime-policy/widget-placement') {
+        const { site_domain: site, placement } = body;
+        const next = placement && { xRatio: placement.x_ratio, yRatio: placement.y_ratio };
+        if (next) positionsBySiteDomain[site] = next;
+        else delete positionsBySiteDomain[site];
+        policyRevision += 1;
+        publishFrame('runtime.policy.changed', { revision: policyRevision });
+        return ok(200, { revision: policyRevision, placement: next });
+      }
+      if (request.method === 'PUT' && apiPath === '/v1/runtime-policy/close-tab-mode') {
+        const { site_domain: site, mode } = body;
+        if (body.expected_revision !== policyRevision) return fail(409, 'POLICY_REVISION_CONFLICT', 'Browser policy has changed.');
+        if (mode === 'off') delete modesBySiteDomain[site];
+        else modesBySiteDomain[site] = mode;
+        return ok(200, { revision: ++policyRevision, mode, site_domain: site });
       }
       if (request.method === 'POST' && apiPath === '/v1/browser/resolve') {
         return ok(200, { pages: (body?.pages ?? []).map(({ url: pageUrl }) => ({ url: pageUrl, canonicalPage: pageUrl,
@@ -183,6 +205,15 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
         if (downloadRequested) void simulateDownload(file, body);
         return ok(201, data);
       }
+      const rateFile = /^\/v1\/files\/(\d+)\/content-rating$/.exec(apiPath);
+      if (request.method === 'PATCH' && rateFile) {
+        const file = files.get(Number(rateFile[1]));
+        if (!file) return fail(404, 'NOT_FOUND', 'The file was not found.');
+        if (!file.reaction && !file.blacklisted_at) return fail(409, 'REACTION_REQUIRED', 'Save a reaction first.');
+        if (!ratings.has(body?.content_rating)) return fail(400, 'INVALID_CONTENT_RATING', 'The content rating is invalid.');
+        setRating(file, body.content_rating);
+        return ok(200, { file: { id: file.id, ...ratingPayload(file) } });
+      }
       unexpected.push(`${request.method} ${apiPath}`);
       return fail(404, 'NOT_FOUND', 'The Atlas API endpoint was not found.');
     } catch (error) {
@@ -213,6 +244,7 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
     if (body.referrer_url != null && !httpUrl(body.referrer_url)) return 'Referrer URL must use HTTP or HTTPS.';
     if (body.metadata?.top_page_url != null && !httpUrl(body.metadata.top_page_url)) return 'Top-level page URL is invalid.';
     if (!reactionTypes.has(body.type)) return 'The reaction type is not supported.';
+    if (body.content_rating !== undefined && !ratings.has(body.content_rating)) return 'The content rating is invalid.';
     if (!downloadActions.has(body.download_action ?? 'queue')) return 'The download action is not supported.';
     if ((body.cookies?.length ?? 0) > 300) return 'A request may contain at most 300 cookies.';
     return null;
@@ -238,6 +270,7 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
     }
     // Badge reactions carry no capture details and keep the previous capture.
     if (capture) file.browser_capture = capture;
+    if (body.content_rating) setRating(file, body.content_rating);
     const action = body.download_action ?? 'queue';
     let downloadRequested = false;
     if (body.type === 'blacklist') {
@@ -254,7 +287,7 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
   function reactionResponse(file, body, downloadRequested) {
     return {
       asset_url: body.asset_url,
-      file: { id: file.id, url: file.url, referrer_url: file.referrer_url },
+      file: { id: file.id, url: file.url, referrer_url: file.referrer_url, ...ratingPayload(file) },
       reaction: body.type === 'blacklist' ? null : { type: body.type },
       blacklisted_at: body.type === 'blacklist' ? file.blacklisted_at : null,
       download: { requested: downloadRequested, file_id: file.id, status: downloadRequested ? 'queued' : null,
@@ -264,7 +297,7 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
   }
 
   function statusPayload(file) {
-    return { file: { id: file.id, url: file.url, preview_url: file.preview_url, referrer_url: file.referrer_url },
+    return { file: { id: file.id, url: file.url, preview_url: file.preview_url, referrer_url: file.referrer_url, ...ratingPayload(file) },
       reaction: file.reaction, blacklisted_at: file.blacklisted_at, download: downloadPayload(file) };
   }
 
@@ -317,10 +350,14 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
   }
 
   function publish(type, file) {
-    const frame = { sequence: ++sequence, type, occurred_at: new Date().toISOString(), data: {
+    publishFrame(type, {
       assetUrl: file.url, referrerUrl: file.referrer_url,
       file: { id: file.id, url: file.url, referrer_url: file.referrer_url, preview_url: file.preview_url },
-      reaction: file.reaction ? { type: file.reaction } : null, download: downloadPayload(file) } };
+      reaction: file.reaction ? { type: file.reaction } : null, download: downloadPayload(file) });
+  }
+
+  function publishFrame(type, data) {
+    const frame = { sequence: ++sequence, type, occurred_at: new Date().toISOString(), data };
     for (const socket of sockets) socket.send(JSON.stringify(frame));
   }
 
@@ -374,6 +411,15 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
       await new Promise(resolve => server.close(resolve));
     },
   };
+}
+
+function setRating(file, rating) {
+  file.content_rating = rating;
+  file.content_rating_revision = (file.content_rating_revision ?? 0) + 1;
+}
+
+function ratingPayload(file) {
+  return { content_rating: file.content_rating ?? null, content_rating_revision: file.content_rating_revision ?? null };
 }
 
 async function readJson(request) {

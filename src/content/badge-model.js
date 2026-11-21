@@ -16,6 +16,10 @@ export function createBadgePresentation(asset, visibleRect, viewportPadding, sta
   const isDownloaded = isDownloadedState(download);
 
   return {
+    ...(state.draftRating || file?.content_rating ? { activeRating: state.draftRating ?? file.content_rating } : {}),
+    ...(state.draftRating ? { draftRating: state.draftRating } : {}),
+    ...(state.isRatingSaving ? { isRatingSaving: true } : {}),
+    ...(state.hasCustomPlacement ? { hasCustomPlacement: true } : {}),
     activeReaction,
     batch: normalizeBatchState(state.batch),
     canDeleteFile: isDownloaded && file?.id !== null,
@@ -80,6 +84,14 @@ export function createBadgeStyle(visibleRect, viewportPadding, asset = {}, optio
     maxWidth: `${Math.max(180, visibleRect.width - (viewportPadding * 2))}px`,
     top: `${visibleRect.bottom - viewportPadding - badgeOffsetForAsset(asset)}px`,
   };
+
+  const placement = options.customPlacement;
+  if (placement) {
+    const { mediaRect, xRatio, yRatio } = placement;
+    style.left = `${mediaRect.left + mediaRect.width * xRatio}px`;
+    style.top = `${mediaRect.top + mediaRect.height * yRatio}px`;
+    style.transform = 'translate(-50%, -50%)';
+  }
 
   if (options.placement === 'bottom-right') {
     style.left = `${visibleRect.left + visibleRect.width - viewportPadding}px`;
@@ -211,6 +223,7 @@ function normalizeFileState(file) {
 
   return {
     id: normalizePositiveInteger(file.id),
+    ...optionalString('content_rating', file.content_rating),
   };
 }
 

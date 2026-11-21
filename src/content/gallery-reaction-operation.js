@@ -80,7 +80,10 @@ export function createGalleryReactionOperation(request, dependencies = {}) {
         },
         async onItem(item) {
           assertCurrent();
-          if (!accepted.has(item.referrerUrl)) buffer.push(globalThis.structuredClone(item));
+          if (!accepted.has(item.referrerUrl)) {
+            const contentRating = request.draftRatings?.get(item.asset.source);
+            buffer.push(globalThis.structuredClone(contentRating ? { ...item, contentRating } : item));
+          }
           if (buffer.length === requestSize) await flush();
         },
       });
@@ -115,7 +118,10 @@ export function createGalleryReactionOperation(request, dependencies = {}) {
 function compactResult(item) {
   return {
     ...(typeof item.asset_url === 'string' ? { asset_url: item.asset_url } : {}),
-    ...(item.file ? { file: { id: item.file.id, url: item.file.url } } : {}),
+    ...(item.file ? { file: { id: item.file.id, url: item.file.url,
+      ...(Object.hasOwn(item.file, 'content_rating') ? { content_rating: item.file.content_rating } : {}),
+      ...(Object.hasOwn(item.file, 'content_rating_revision') ? { content_rating_revision: item.file.content_rating_revision } : {}),
+    } } : {}),
     ...(item.download ? { download: { ...item.download } } : {}),
     ...(Object.hasOwn(item, 'reaction') ? { reaction: item.reaction } : {}),
     ...(Object.hasOwn(item, 'blacklisted_at') ? { blacklisted_at: item.blacklisted_at } : {}),

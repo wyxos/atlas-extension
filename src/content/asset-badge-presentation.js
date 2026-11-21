@@ -20,10 +20,14 @@ export function createAssetBadgePresentation({
     placement,
     viewportPadding,
     visibleRect,
-  }) ?? {};
+  });
+  const customPlacement = visibleRect && !resolvedPlacement?.badgeStyle && placement
+    ? { ...placement, mediaRect: element.getBoundingClientRect() }
+    : null;
 
   return createBadgePresentation(asset, visibleRect, viewportPadding, {
     ...(state ?? {}),
     closeTab,
-  }, resolvedPlacement);
+    hasCustomPlacement: placement != null,
+  }, { ...resolvedPlacement, customPlacement });
 }

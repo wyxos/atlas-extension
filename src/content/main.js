@@ -4,11 +4,11 @@ import { mergeReferrerCounts } from './referrer-counts.js';
 import { matchesReactionFile, submitReaction } from './provider-reaction.js';
 import { describeAssetElement, getCurrentAssetSourcePreferences, initializeAssetSourcePreferences } from './assets.js';
 import { createBatchProviderState } from './batch-provider-state.js';
-import { deleteAtlasFileViaBackground, fetchAssetStatusesViaBackground, fetchOpenReferrerCountsViaBackground, openAtlasFileViaBackground, openReferrerInTabViaBackground, updateBatchProviderPreferenceViaBackground, updateCloseTabModeViaBackground, updateWidgetPlacementViaBackground } from './background-api.js';
+import { deleteAtlasFileViaBackground, fetchAssetStatusesViaBackground, fetchOpenReferrerCountsViaBackground, openAtlasFileViaBackground, openReferrerInTabViaBackground, rateAtlasFileViaBackground, updateBatchProviderPreferenceViaBackground, updateCloseTabModeViaBackground, updateWidgetPlacementViaBackground } from './background-api.js';
 import { decorateAssetWithMatchIdentity as decorateAssetWithMatchIdentityForRuntime, decorateReferrerWithMatchIdentity, statusMatchItemForAsset } from './asset-match-runtime.js';
 import { handleAssetShortcutEvent } from './asset-shortcuts.js';
 import { findAssetShortcutFallback } from './asset-shortcut-target.js';
-import { shouldApplyAssetResponse, stateForSyncedAsset, stateWithoutAtlasAssetStatus } from './asset-state.js';
+import { mergeAssetState, shouldApplyAssetResponse, stateForSyncedAsset, stateWithoutAtlasAssetStatus } from './asset-state.js';
 import { applyBatchReactionPayload, postAssetOrBatchReaction, stateWithBatchContext } from './batch-reactions.js';
 import { resolveAssetBatchContext } from './batch-providers/index.js';
 import { createGalleryReactionRuntime } from './gallery-reaction-runtime.js';
@@ -17,6 +17,7 @@ import { createAssetBadgePresentation } from './asset-badge-presentation.js';
 import { listAssetElements, watchAssetReadiness } from './asset-scanner.js';
 import { createBadgeFileActions } from './badge-file-actions.js';
 import { createBadgeHostManager } from './badge-hosts.js';
+import { createBadgeRatingAction, draftRatingsBySource } from './badge-rating-action.js';
 import { armCloseTabForReaction } from './close-tab-reactions.js';
 import { createCloseTabModeState } from './close-tab-mode-state.js';
 import { applyDownloadEvent } from './download-events.js';
@@ -57,9 +58,7 @@ const widgetPlacement = createWidgetPlacementRuntime({
   getElement: (id) => elementsById.get(id),
   getLocationHref: () => window.location.href,
   refresh: updateAllAssetBadgePresentations,
-  reportFailure: (id, message) => updateBadgeState(id, {
-    widgetPlacementError: `Widget position was not saved: ${message}`,
-  }),
+  onStatus: updateBadgeState,
   savePlacement: updateWidgetPlacementViaBackground,
 });
 const closeTabMode = createCloseTabModeState({
@@ -138,6 +137,10 @@ const badgeFileActions = createBadgeFileActions({
   updateBadgeState,
   reportFailure: showOperationError,
 });
+const rateBadge = createBadgeRatingAction({
+  assetsById, badgeStatesById, saveRating: rateAtlasFileViaBackground, reportFailure: showOperationError,
+  updateBadgeState, updateBadgeStateBySource, markSaved: statusChecks.markAssetSourceChecked,
+});
 function showOperationError(message) { getOverlayController().showError(message); }
 function getOverlayController() {
   if (overlayController !== null) {
@@ -153,6 +156,8 @@ function getOverlayController() {
     onDelete: badgeFileActions.handleDelete,
     onOpenFile: badgeFileActions.handleOpenFile,
     onPlacementChange: widgetPlacement.change,
+    onPlacementReset: widgetPlacement.reset,
+    onRate: rateBadge,
     onReact: handleBadgeReaction,
     cancelInspection: galleryRuntime.cancelInspection,
     inspectReaction: createReactionInspector({ assetsById, batchContextsById, badgeStatesById, runtime: galleryRuntime,
@@ -232,17 +237,14 @@ function syncAsset(element) {
       state: nextBadgeState, viewportPadding, visibleRect,
     }),
   );
-  queueAssetStatusCheck(asset.source, {
+  statusChecks.queueAssetStatusCheck(asset.source, {
     matchItem: statusMatchItemForAsset(asset, 'asset'),
   });
   return true;
 }
 function updateBadgeState(id, nextState) {
   const currentState = badgeStatesById.get(id) ?? {};
-  renderBadgeState(id, {
-    ...currentState,
-    ...nextState,
-  });
+  renderBadgeState(id, mergeAssetState(currentState, nextState));
 }
 function replaceBadgeState(id, nextState) {
   renderBadgeState(id, nextState);
@@ -283,7 +285,6 @@ function clearAtlasAssetStateBySource(source) {
     }
   }
 }
-function queueAssetStatusCheck(source, options) { statusChecks.queueAssetStatusCheck(source, options); }
 function queueReferrerStatusCheck(referrerUrl, options) { statusChecks.queueReferrerStatusCheck(referrerUrl, options); }
 function decorateAssetWithMatchIdentity(asset, options = {}) {
   return decorateAssetWithMatchIdentityForRuntime({
@@ -300,7 +301,7 @@ function handleBadgeReaction(event) {
 async function performBadgeReaction(event) {
   const asset = assetsById.get(event.id);
   const currentState = badgeStatesById.get(event.id) ?? {};
-  if (asset === undefined || currentState.isBusy === true || currentState.isDeleting === true) {
+  if (asset === undefined || currentState.isBusy || currentState.isDeleting || currentState.isRatingSaving) {
     return;
   }
   const reactionStartedAt = performanceDiagnostics.start();
@@ -318,9 +319,11 @@ async function performBadgeReaction(event) {
     return;
   }
   const batchContext = batchContextsById.get(event.id);
+  const stateAtSubmit = badgeStatesById.get(event.id) ?? {};
+  if (!shouldApplyAssetResponse(asset, assetsById.get(event.id)) || stateAtSubmit.isRatingSaving) return;
   if (currentState.batch?.checked === true && batchContext) {
     await galleryRuntime.start({ id: event.id, asset, batchContext, documentContext: document,
-      locationContext: window.location, downloadAction, event });
+      locationContext: window.location, downloadAction, draftRatings: draftRatingsBySource(assetsById, badgeStatesById), event });
     performanceDiagnostics.finish('reaction-latency', reactionStartedAt, { reactionType: event.type });
     return;
   }
@@ -341,7 +344,7 @@ async function performBadgeReaction(event) {
         }
       },
       submit: (useBrowserDownload) => postAssetOrBatchReaction({
-        asset, batchContext, currentState,
+        asset, batchContext, currentState: { ...currentState, draftRating: stateAtSubmit.draftRating },
         documentContext: document, downloadAction, event, locationContext: window.location, useBrowserDownload,
       }),
     });

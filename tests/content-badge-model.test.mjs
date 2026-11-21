@@ -16,6 +16,12 @@ test('formats static asset badge resolution labels', () => {
 test('creates static asset badge positioning styles', () => {
   assert.deepEqual(createBadgeStyle(null, 4), { display: 'none' });
   assert.deepEqual(
+    createBadgeStyle({ bottom: 504, left: 100, width: 320 }, 4, {}, {
+      customPlacement: { xRatio: 0.25, yRatio: 0.75, mediaRect: { left: 0, top: 50, width: 420, height: 400 } },
+    }),
+    { display: 'flex', left: '105px', maxWidth: '312px', top: '350px', transform: 'translate(-50%, -50%)' },
+  );
+  assert.deepEqual(
     createBadgeStyle({
       bottom: 504,
       left: 100,

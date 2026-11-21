@@ -1,11 +1,13 @@
 <script setup>
+import { computed, ref, shallowRef } from "vue";
 import AssetBadge from "./AssetBadge.vue";
 import AssetSheet from "./AssetSheet.vue";
 import ReactionUpdateDialog from "./ReactionUpdateDialog.vue";
 import ReferrerAssetBadge from "./ReferrerAssetBadge.vue";
 import ReferrerOpenDialog from "./ReferrerOpenDialog.vue";
+import WidgetSettingsDialog from "./WidgetSettingsDialog.vue";
 
-defineProps({
+const props = defineProps({
   collectionActive: { type: Boolean, default: false },
   cancelInspection: { type: Function, default: null },
   errorMessage: { type: String, default: null },
@@ -30,7 +32,16 @@ defineProps({
   },
 });
 
-defineEmits(["dismiss-error", "batch-toggle", "close-mode-change", "confirm", "delete", "open-file", "placement-change", "react", "reaction-confirm"]);
+defineEmits(["dismiss-error", "batch-toggle", "close-mode-change", "confirm", "delete", "open-file", "placement-change", "placement-reset", "rate", "react", "reaction-confirm"]);
+const settingsBadgeId = ref(null);
+const settingsOpen = ref(false);
+const settingsTrigger = shallowRef(null);
+const settingsBadge = computed(() => props.badges.find(badge => badge.id === settingsBadgeId.value) ?? null);
+function openSettings(id, trigger) {
+  settingsBadgeId.value = id;
+  settingsTrigger.value = trigger;
+  settingsOpen.value = true;
+}
 </script>
 
 <template>
@@ -58,11 +69,12 @@ defineEmits(["dismiss-error", "batch-toggle", "close-mode-change", "confirm", "d
         v-else
         :badge="badge"
         @batch-toggle="$emit('batch-toggle', { id: badge.id, checked: $event })"
-        @close-mode-change="$emit('close-mode-change', { mode: $event })"
         @delete="$emit('delete', { id: badge.id })"
         @open-file="$emit('open-file', { id: badge.id, ...($event === false ? { activate: false } : {}) })"
         @placement-change="$emit('placement-change', { id: badge.id, ...$event })"
+        @rate="$emit('rate', { id: badge.id, contentRating: $event })"
         @react="$emit('react', { id: badge.id, type: $event })"
+        @settings="openSettings(badge.id, $event)"
       />
     </Teleport>
     <template v-else>
@@ -74,14 +86,24 @@ defineEmits(["dismiss-error", "batch-toggle", "close-mode-change", "confirm", "d
         v-else
         :badge="badge"
         @batch-toggle="$emit('batch-toggle', { id: badge.id, checked: $event })"
-        @close-mode-change="$emit('close-mode-change', { mode: $event })"
         @delete="$emit('delete', { id: badge.id })"
         @open-file="$emit('open-file', { id: badge.id, ...($event === false ? { activate: false } : {}) })"
         @placement-change="$emit('placement-change', { id: badge.id, ...$event })"
+        @rate="$emit('rate', { id: badge.id, contentRating: $event })"
         @react="$emit('react', { id: badge.id, type: $event })"
+        @settings="openSettings(badge.id, $event)"
       />
     </template>
   </template>
+  <WidgetSettingsDialog
+    :badge="settingsBadge"
+    :open="settingsOpen && settingsBadge !== null"
+    :portal-target="portalTarget"
+    :return-focus="settingsTrigger"
+    @cancel="settingsOpen = false"
+    @close-mode-change="$emit('close-mode-change', { mode: $event })"
+    @placement-reset="$emit('placement-reset', { id: settingsBadge.id })"
+  />
   <ReferrerOpenDialog
     :portal-target="portalTarget"
     :request="confirmRequest"

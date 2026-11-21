@@ -255,6 +255,9 @@ async function handleAtlasApiMessage(message, tabId, frameId, documentId) {
       transport,
     });
   }
+  if (message.type === 'atlas-extension.file-content-rating') {
+    return transport.rateFile(credentials, message.fileId, message.contentRating);
+  }
   if (message.type === 'atlas-extension.asset-reaction-batch') {
     return postPreparedReactionBatch({
       credentials,
@@ -275,6 +278,7 @@ async function handleAtlasApiMessage(message, tabId, frameId, documentId) {
   return postAssetReaction({
     preferences: await loadAssetSourcePreferences(),
     asset: message.asset,
+    contentRating: message.contentRating,
     credentials,
     downloadAction: message.downloadAction,
     reactionType: message.reactionType,
@@ -289,6 +293,7 @@ function isAtlasApiMessage(message) {
   return [
     'atlas-extension.asset-reaction-batch',
     'atlas-extension.asset-reaction', 'atlas-extension.asset-statuses', 'atlas-extension.file-delete',
+    'atlas-extension.file-content-rating',
   ].includes(message?.type);
 }
 function relayDownloadEvent(payload) {

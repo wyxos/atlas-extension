@@ -62,6 +62,7 @@ export function armDownloadCloseIntentViaBackground({
 
 export function postAssetReactionViaBackground({
   asset,
+  contentRating,
   previewOnly,
   downloadAction,
   reactionType,
@@ -73,6 +74,7 @@ export function postAssetReactionViaBackground({
 }) {
   return sendBackgroundRequest({
     asset,
+    ...(contentRating ? { contentRating } : {}),
     downloadAction,
     reactionType,
     ...(useBrowserDownload === true ? { useBrowserDownload: true } : {}),
@@ -122,6 +124,14 @@ export function deleteAtlasFileViaBackground({
   return sendBackgroundRequest({
     fileId,
     type: 'atlas-extension.file-delete',
+  }, { runtime, timeoutMs });
+}
+
+export function rateAtlasFileViaBackground({ contentRating, fileId, runtime, timeoutMs = defaultTimeoutMs }) {
+  return sendBackgroundRequest({
+    type: 'atlas-extension.file-content-rating',
+    fileId,
+    contentRating,
   }, { runtime, timeoutMs });
 }
 

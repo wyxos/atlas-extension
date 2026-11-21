@@ -25,7 +25,7 @@ test('dragging applies a clamped domain placement immediately and persists only 
     }),
     getLocationHref: () => 'https://www.example.com/post/1',
     refresh: () => { refreshes += 1; },
-    reportFailure: assert.fail,
+    onStatus: (_id, { widgetPlacementError }) => assert.equal(widgetPlacementError, null),
     savePlacement: async (value) => { saved.push(value); },
   });
   await runtime.initialize();
@@ -56,7 +56,7 @@ test('placements remain domain-isolated and revert to Desktop policy when persis
     getElement: () => ({ getBoundingClientRect: () => ({ height: 100, left: 0, top: 0, width: 100 }) }),
     getLocationHref: () => 'https://example.com/media',
     refresh: () => {},
-    reportFailure: (id, message) => failures.push([id, message]),
+    onStatus: (id, { widgetPlacementError }) => { if (widgetPlacementError) failures.push([id, widgetPlacementError]); },
     savePlacement: async () => { throw new Error('Desktop rejected placement'); },
   });
   await runtime.initialize();
@@ -64,5 +64,26 @@ test('placements remain domain-isolated and revert to Desktop policy when persis
 
   await runtime.change({ commit: true, deltaXRatio: 0.1, deltaYRatio: 0.1, id: 'asset-2' });
   assert.deepEqual(runtime.placementForCurrentSite(), { xRatio: 0.2, yRatio: 0.3 });
-  assert.deepEqual(failures, [['asset-2', 'Desktop rejected placement']]);
+  assert.deepEqual(failures, [['asset-2', 'Widget position was not saved · Desktop rejected placement']]);
+});
+
+test('reset removes only the current site override and asks Desktop to persist the removal', async (t) => {
+  t.after(() => { delete globalThis.chrome; });
+  storageWith({ positionsBySiteDomain: {
+    'example.com': { xRatio: 0.2, yRatio: 0.3 },
+    'other.test': { xRatio: 0.8, yRatio: 0.7 },
+  } });
+  let href = 'https://www.example.com/media';
+  const saved = [];
+  const runtime = createWidgetPlacementRuntime({
+    getLocationHref: () => href,
+    refresh: () => {},
+    savePlacement: async (request) => { saved.push(request); },
+  });
+  await runtime.initialize();
+  await runtime.reset({ id: 'asset-1' });
+  assert.equal(runtime.placementForCurrentSite(), null);
+  assert.deepEqual(saved, [{ siteDomain: 'example.com', placement: null }]);
+  href = 'https://other.test/media';
+  assert.deepEqual(runtime.placementForCurrentSite(), { xRatio: 0.8, yRatio: 0.7 });
 });

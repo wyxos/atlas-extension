@@ -31,9 +31,8 @@ export function getOverlayStyles() {
       font: 600 12px/1.35 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       gap: 4px;
       justify-content: center;
-      min-height: 92px;
       overflow: hidden;
-      padding: 6px 8px 17px;
+      padding: 4px 6px 5px;
       pointer-events: none;
       position: fixed;
       transform: translate(-50%, -100%);
@@ -47,12 +46,14 @@ export function getOverlayStyles() {
 
     ${getCollectionProgressStyles()}
 
+    [${badgeAttribute}]:has(.atlas-static-progress) { padding-bottom: 16px; }
+
     .atlas-static-meta {
       align-items: center;
-      display: flex;
+      display: grid;
       font-size: 11px;
-      gap: 6px;
-      justify-content: space-between;
+      gap: 4px;
+      grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr) auto;
       line-height: 1.2;
       overflow: hidden;
       pointer-events: auto;
@@ -66,9 +67,9 @@ export function getOverlayStyles() {
     }
 
     .atlas-static-timestamp {
-      flex-shrink: 0;
       font-size: 10px;
       opacity: 0.92;
+      text-align: right;
     }
 
     .atlas-static-asset-kind {
@@ -113,51 +114,57 @@ export function getOverlayStyles() {
       width: 100%;
     }
 
-    .atlas-static-close-mode {
+    .atlas-static-icons,
+    .atlas-static-icon-group,
+    .atlas-static-rating-group {
       align-items: center;
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      border-radius: 5px;
-      display: inline-flex;
-      overflow: hidden;
-      pointer-events: auto;
-    }
-
-    .atlas-static-close-mode-option {
-      appearance: none;
-      background: transparent;
-      border: 0;
-      color: rgba(255, 255, 255, 0.82);
-      cursor: pointer;
-      font: 700 9px/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      height: 20px;
-      padding: 0 6px;
-    }
-
-    .atlas-static-close-mode-option:hover:not(:disabled),
-    .atlas-static-close-mode-option:focus-visible {
-      background: rgba(255, 255, 255, 0.16);
-      color: #fff;
-      outline: none;
-    }
-
-    .atlas-static-close-mode-option-active {
-      background: #0f766e; color: #fff;
-    }
-
-    .atlas-static-close-mode-option:disabled {
-      cursor: wait; opacity: 0.55;
+      display: flex;
+      gap: 1px;
+      justify-content: center;
     }
 
     .atlas-static-icons {
-      align-items: center;
-      display: flex;
-      gap: 8px;
-      justify-content: center;
+      flex-wrap: wrap;
+      min-width: 0;
       pointer-events: auto;
       width: 100%;
     }
 
+    .atlas-static-rating-divider {
+      background: rgb(255 255 255 / 32%);
+      height: 16px;
+      margin-inline: 3px;
+      width: 1px;
+    }
+
     ${getReactionIconStyles()}
+
+    .atlas-static-icons .atlas-static-icon { padding: 3px; }
+    .atlas-static-settings svg { width: 14px; height: 14px; }
+    .atlas-static-rating { transition: background-color 140ms ease, color 140ms ease; }
+    .atlas-static-rating[aria-pressed="true"] { background: #0f766e; color: #fff; }
+    .atlas-static-rating.atlas-static-rating-draft {
+      background: transparent;
+      color: #99f6e4;
+      outline: 1px dashed currentColor;
+      outline-offset: -1px;
+    }
+    .atlas-static-rating[aria-disabled="true"] { cursor: wait; }
+
+    [${badgeAttribute}] button:focus-visible { outline: 2px solid #7dd3fc; outline-offset: -2px; }
+
+    @media (pointer: coarse) {
+      [${badgeAttribute}] .atlas-static-icon,
+      [${badgeAttribute}] .atlas-static-file-action,
+      .atlas-static-drag-handle { min-height: 44px; min-width: 44px; }
+      .atlas-static-meta { grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr) auto; }
+      .atlas-static-icon-group { flex-wrap: wrap; gap: 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .atlas-static-rating, .atlas-static-progress-fill { transition: none !important; }
+      .atlas-static-spinner { animation: none !important; }
+    }
 
     .atlas-static-file-action {
       align-items: center;
@@ -226,7 +233,8 @@ export function getOverlayStyles() {
       background: #14b8a6;
       inset: 0;
       position: absolute;
-      transition: width 180ms ease;
+      transform-origin: left;
+      transition: transform 180ms ease;
     }
 
     .atlas-static-progress-fill-idle { background: transparent; }

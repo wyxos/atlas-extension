@@ -249,6 +249,7 @@ const contentOverlayController = readText('src/content/overlay-controller.js');
 const contentOverlayStyles = readText('src/content/overlay-styles.js');
 const contentBadgeModel = readText('src/content/badge-model.js');
 const contentExtensionDialog = readText('src/content/ExtensionDialog.vue');
+const widgetSettingsDialog = readText('src/content/WidgetSettingsDialog.vue');
 const contentReactionDialog = readText('src/content/ReactionUpdateDialog.vue');
 const contentReferrerDialog = readText('src/content/ReferrerOpenDialog.vue');
 const contentReferrerOpenGuard = readText('src/content/referrer-open-guard.js');
@@ -344,7 +345,7 @@ if (contentBadge !== null) {
   expect(contentBadge.includes('Volume2'), 'src/content/AssetBadge.vue must render an audio type icon');
   expect(contentBadge.includes('data-atlas-asset-badge'), 'src/content/AssetBadge.vue must render static asset badges');
   expect(contentBadge.includes('atlas-static-icons'), 'src/content/AssetBadge.vue must render static reaction icons');
-  for (const eventName of ['batch-toggle', 'close-mode-change', 'delete', 'react']) {
+  for (const eventName of ['batch-toggle', 'delete', 'rate', 'react', 'settings']) {
     expect(
       contentBadge.includes(`"${eventName}"`),
       `src/content/AssetBadge.vue must emit ${eventName} clicks`,
@@ -358,6 +359,11 @@ if (contentBadge !== null) {
   expect(!contentBadge.includes('badge.summary'), 'src/content/AssetBadge.vue must not render asset type as text');
 }
 
+if (widgetSettingsDialog !== null) {
+  expect(widgetSettingsDialog.includes('"close-mode-change"'), 'Widget settings must expose close tab controls');
+  expect(widgetSettingsDialog.includes('"placement-reset"'), 'Widget settings must expose a position reset');
+}
+
 if (contentOverlayStyles !== null) {
   expect(contentOverlayStyles.includes('position: fixed'), 'src/content/overlay-styles.js must position badges without changing page layout');
   expect(contentOverlayStyles.includes('pointer-events: none'), 'src/content/overlay-styles.js must not intercept site interactions');
@@ -366,7 +372,7 @@ if (contentOverlayStyles !== null) {
 }
 
 if (contentExtensionDialog !== null) {
-  expect(contentExtensionDialog.includes('role="alertdialog"'), 'src/content/ExtensionDialog.vue must own alert dialog semantics');
+  expect(contentExtensionDialog.includes("'alertdialog'"), 'src/content/ExtensionDialog.vue must own alert dialog semantics');
   expect(contentExtensionDialog.includes('aria-modal="true"'), 'src/content/ExtensionDialog.vue must mark the dialog modal');
   expect(contentExtensionDialog.includes('event.key === "Escape"'), 'src/content/ExtensionDialog.vue must support Escape cancellation');
   expect(contentExtensionDialog.includes('event.key !== "Tab"'), 'src/content/ExtensionDialog.vue must trap Tab focus locally');

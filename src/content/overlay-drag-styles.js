@@ -5,19 +5,15 @@ export function getOverlayDragStyles() {
       appearance: none;
       background: rgba(255, 255, 255, 0.08);
       border: 0;
-      border-radius: 0 0 4px 4px;
+      border-radius: 4px;
       color: rgba(255, 255, 255, 0.78);
       cursor: grab;
       display: inline-flex;
-      height: 15px;
+      height: 22px;
       justify-content: center;
-      left: 50%;
-      padding: 0 8px;
+      padding: 0;
       pointer-events: auto;
-      position: absolute;
-      top: 0;
       touch-action: none;
-      transform: translateX(-50%);
     }
     .atlas-static-drag-handle:active { cursor: grabbing; }
     .atlas-static-drag-handle:hover,

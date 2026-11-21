@@ -50,6 +50,7 @@ export async function postAssetOrBatchReaction({
 
   return postAssetReactionViaBackground({
     asset: { ...asset, providerIdentity: captureProviderIdentity({ documentContext, pageUrl: locationContext.href }) ?? undefined },
+    contentRating: currentState.draftRating,
     downloadAction,
     reactionType: event.type,
     ...(previewOnly === true ? { previewOnly: true } : {}),

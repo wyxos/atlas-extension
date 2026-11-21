@@ -4,12 +4,15 @@ import {
   ImageIcon,
   LoaderCircle,
   GripHorizontal,
+  Settings,
+  ShieldAlert,
+  ShieldCheck,
+  ShieldHalf,
   Trash2,
   Video,
   Volume2,
 } from "@lucide/vue";
 import { reactionFromBadgeShortcutEvent } from "./asset-shortcuts.js";
-import { closeTabModes } from "../shared/close-tab-preferences.js";
 import { reactionOptions } from "./reaction-options.js";
 
 defineProps({
@@ -19,27 +22,15 @@ defineProps({
   },
 });
 
-const emit = defineEmits(["batch-toggle", "close-mode-change", "delete", "open-file", "placement-change", "react"]);
+const emit = defineEmits(["batch-toggle", "delete", "open-file", "placement-change", "rate", "react", "settings"]);
 
 const iconSize = 18;
 const metaIconSize = 14;
 
-const closeModeOptions = [
-  {
-    label: "Off",
-    shortLabel: "Off",
-    value: closeTabModes.off,
-  },
-  {
-    label: "Close after queue",
-    shortLabel: "After queue",
-    value: closeTabModes.afterQueue,
-  },
-  {
-    label: "Close on complete",
-    shortLabel: "On complete",
-    value: closeTabModes.onComplete,
-  },
+const ratings = [
+  { value: "sfw", label: "SFW", icon: ShieldCheck },
+  { value: "sketchy", label: "Sketchy", icon: ShieldHalf },
+  { value: "nsfw", label: "NSFW", icon: ShieldAlert },
 ];
 
 const assetTypes = {
@@ -105,7 +96,7 @@ function emitPlacement(event, commit) {
 
 function progressStyle(badge) {
   return {
-    width: `${badge.progressPercent}%`,
+    transform: `scaleX(${badge.progressPercent / 100})`,
   };
 }
 
@@ -139,19 +130,6 @@ function handleBadgeShortcut(event) {
     @contextmenu="handleBadgeShortcut"
     @mousedown="handleBadgeShortcut"
   >
-    <button
-      type="button"
-      class="atlas-static-drag-handle"
-      aria-label="Move Atlas widget"
-      title="Move Atlas widget"
-      @keydown.stop="moveWithKeyboard"
-      @pointerdown.stop.prevent="beginDrag"
-      @pointermove.stop.prevent="continueDrag"
-      @pointerup.stop.prevent="endDrag"
-      @pointercancel.stop.prevent="endDrag"
-    >
-      <GripHorizontal :size="16" :stroke-width="2" />
-    </button>
     <div class="atlas-static-meta">
       <span
         class="atlas-static-asset-kind"
@@ -164,18 +142,40 @@ function handleBadgeShortcut(event) {
         />
         <span v-if="badge.resolutionLabel">{{ badge.resolutionLabel }}</span>
       </span>
+      <button
+        type="button"
+        class="atlas-static-drag-handle"
+        aria-label="Move Atlas widget"
+        title="Move Atlas widget"
+        @keydown.stop="moveWithKeyboard"
+        @pointerdown.stop.prevent="beginDrag"
+        @pointermove.stop.prevent="continueDrag"
+        @pointerup.stop.prevent="endDrag"
+        @pointercancel.stop.prevent="endDrag"
+      >
+        <GripHorizontal :size="16" :stroke-width="2" />
+      </button>
       <span
-        v-if="badge.timestampLabel"
         class="atlas-static-timestamp"
+        :title="badge.timestampLabel"
       >{{ badge.timestampLabel }}</span>
+      <button
+        type="button"
+        class="atlas-static-icon atlas-static-settings"
+        aria-label="Atlas widget settings"
+        aria-haspopup="dialog"
+        title="Atlas widget settings"
+        @click.stop.prevent="emit('settings', $event.currentTarget)"
+      >
+        <Settings :size="metaIconSize" aria-hidden="true" />
+      </button>
     </div>
 
     <div
-      v-if="badge.batch?.available || badge.closeTab?.available"
+      v-if="badge.batch?.available"
       class="atlas-static-controls"
     >
       <label
-        v-if="badge.batch?.available"
         class="atlas-static-batch"
         :title="badge.batch.supported === false
           ? badge.batch.unsupportedMessage
@@ -195,69 +195,67 @@ function handleBadgeShortcut(event) {
         class="atlas-static-close-mode-unavailable"
         role="status"
       >{{ badge.batch.unsupportedMessage }}</span>
-      <div
-        v-if="badge.closeTab?.available"
-        class="atlas-static-close-mode"
-        role="group"
-        aria-label="Close tab mode"
-        title="Close tab mode"
-      >
-        <span class="atlas-static-batch">Close tab:</span>
-        <button
-          v-for="item in closeModeOptions"
-          :key="item.value"
-          type="button"
-          class="atlas-static-close-mode-option"
-          :class="{ 'atlas-static-close-mode-option-active': badge.closeTab.mode === item.value }"
-          :disabled="badge.isBusy || badge.isDeleting || badge.closeTab.saving || !badge.closeTab.supported"
-          :aria-label="item.label"
-          :title="item.label"
-          @click.stop.prevent="$emit('close-mode-change', item.value)"
-        >
-          {{ item.shortLabel }}
-        </button>
-      </div>
-      <span
-        v-if="badge.closeTab?.supported === false"
-        class="atlas-static-close-mode-unavailable"
-        role="status"
-      >{{ badge.closeTab.unsupportedMessage }}</span>
     </div>
 
     <div class="atlas-static-icons">
-      <button
-        v-for="reaction in reactions"
-        :key="reaction.type"
-        type="button"
-        class="atlas-static-icon"
-        :class="{
-          'atlas-static-icon-active': badge.activeReaction === reaction.type,
-          [`atlas-static-icon-${reaction.type}`]: true,
-        }"
-        :disabled="badge.isBusy || badge.isDeleting"
-        :aria-label="reaction.label"
-        :title="reaction.label"
-        @click.stop.prevent="$emit('react', reaction.type)"
-      >
-        <LoaderCircle
-          v-if="badge.submittingReaction === reaction.type"
-          class="atlas-static-spinner"
-          :size="iconSize"
-          :stroke-width="2"
-        />
-        <component
-          v-else
-          :is="reaction.icon"
-          :size="iconSize"
-          :stroke-width="2"
-        />
-      </button>
+      <div class="atlas-static-icon-group" role="group" aria-label="Reactions">
+        <button
+          v-for="reaction in reactions"
+          :key="reaction.type"
+          type="button"
+          class="atlas-static-icon"
+          :class="{
+            'atlas-static-icon-active': badge.activeReaction === reaction.type,
+            [`atlas-static-icon-${reaction.type}`]: true,
+          }"
+          :disabled="badge.isBusy || badge.isDeleting || badge.isRatingSaving"
+          :aria-label="reaction.label"
+          :aria-pressed="badge.activeReaction === reaction.type"
+          :title="reaction.label"
+          @click.stop.prevent="$emit('react', reaction.type)"
+        >
+          <LoaderCircle
+            v-if="badge.submittingReaction === reaction.type"
+            class="atlas-static-spinner"
+            :size="iconSize"
+            :stroke-width="2"
+          />
+          <component
+            v-else
+            :is="reaction.icon"
+            :size="iconSize"
+            :stroke-width="2"
+          />
+        </button>
+      </div>
+
+      <div class="atlas-static-rating-group">
+        <span class="atlas-static-rating-divider" role="separator" aria-orientation="vertical" />
+        <div class="atlas-static-icon-group" role="group" aria-label="Content rating" :aria-busy="badge.isRatingSaving || undefined">
+          <button
+            v-for="rating in ratings"
+            :key="rating.value"
+            type="button"
+            class="atlas-static-icon atlas-static-rating"
+            :class="{ 'atlas-static-rating-draft': badge.draftRating === rating.value }"
+            :disabled="badge.isBusy || badge.isDeleting"
+            :aria-disabled="badge.isRatingSaving || undefined"
+            :aria-label="`Rate ${rating.label}`"
+            :aria-pressed="badge.activeRating === rating.value"
+            :aria-description="badge.draftRating === rating.value ? 'Saves with your reaction' : undefined"
+            :title="badge.draftRating === rating.value ? `${rating.label} · Saves with your reaction` : `Rate ${rating.label}`"
+            @click.stop.prevent="!badge.isRatingSaving && emit('rate', rating.value)"
+          >
+            <component :is="rating.icon" :size="iconSize" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
 
       <button
         v-if="badge.canOpenFile"
         type="button"
         class="atlas-static-file-action"
-        :disabled="badge.isBusy || badge.isDeleting"
+        :disabled="badge.isBusy || badge.isDeleting || badge.isRatingSaving"
         aria-label="Open file in Atlas"
         title="Open file in Atlas"
         @click.stop.prevent="emit('open-file')"
@@ -274,7 +272,7 @@ function handleBadgeShortcut(event) {
         v-if="badge.canDeleteFile"
         type="button"
         class="atlas-static-file-action atlas-static-file-action-danger"
-        :disabled="badge.isBusy || badge.isDeleting"
+        :disabled="badge.isBusy || badge.isDeleting || badge.isRatingSaving"
         aria-label="Delete downloaded file from Atlas"
         title="Delete downloaded file from Atlas"
         @click.stop.prevent="$emit('delete')"
@@ -293,14 +291,13 @@ function handleBadgeShortcut(event) {
       </button>
     </div>
 
-    <div class="atlas-static-progress">
+    <div v-if="badge.progressLabel" class="atlas-static-progress">
       <div
         class="atlas-static-progress-fill"
         :class="progressClass(badge)"
         :style="progressStyle(badge)"
       ></div>
       <div
-        v-if="badge.progressLabel"
         class="atlas-static-progress-text"
       >
         {{ badge.progressLabel }}
@@ -326,13 +323,6 @@ function handleBadgeShortcut(event) {
       role="status"
     >
       {{ badge.batch.error }}
-    </p>
-    <p
-      v-else-if="badge.closeTabModeError"
-      class="atlas-static-close-error"
-      role="status"
-    >
-      {{ badge.closeTabModeError }}
     </p>
     <p
       v-else-if="badge.closeTabError"
