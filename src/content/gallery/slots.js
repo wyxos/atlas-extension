@@ -1,6 +1,7 @@
-import { galleryMedia } from './media.js';
+import { galleryImageSourcePreference, galleryMedia } from './media.js';
 import { samePage } from './page-scope.js';
 import { assertNotCancelled, createCollection, createGalleryInventory, galleryError, waitForGalleryCondition } from './collection.js';
+import { imageSourcePreferenceValues } from '../../shared/asset-source-preferences.js';
 
 const noOp = () => {};
 const navigationTimeoutMs = 2500;
@@ -37,6 +38,14 @@ export function createSlotGallery(profile) {
       throw galleryError('BATCH_INCOMPLETE');
     }
     const originalPage = position(carousel)?.page ?? null;
+    // An inactive slot can have a valid preview in src and srcset. Read its
+    // candidates only after selection when the provider wants the largest one.
+    const imageSourcePreference = galleryImageSourcePreference(spec, locationContext);
+    const requiresSelection = imageSourcePreference === imageSourcePreferenceValues.highestSrcset;
+    const readSelectedItem = page => {
+      if (requiresSelection && position(carousel)?.page !== page) return null;
+      return readPage(page, locationContext, inventory.current().slots, imageSourcePreference);
+    };
     const collection = createCollection({ onItem, onProgress, assertCurrent: () => {
       assertCurrent();
       if (currentSize() !== count) throw galleryError('BATCH_INCOMPLETE');
@@ -49,14 +58,14 @@ export function createSlotGallery(profile) {
       await collection.progress('collecting', count);
       for (let page = 1; page <= count; page += 1) {
         collection.assertUsable();
-        let item = readPage(carousel, page, locationContext, inventory.current().slots);
+        let item = readSelectedItem(page);
         if (item === null) {
           if (originalPage === null) throw galleryError('BATCH_INCOMPLETE');
           navigated = true;
           await moveToPage(carousel, page, options);
           const loaded = await waitFor(() => {
             collection.assertUsable();
-            item = readPage(carousel, page, locationContext, inventory.current().slots);
+            item = readSelectedItem(page);
             return item !== null;
           }, options.timeoutMs, waitOptions(carousel, options));
           collection.assertUsable();
@@ -82,13 +91,13 @@ export function createSlotGallery(profile) {
     collection.assertUsable();
     return collection.result();
   }
-  function readPage(carousel, page, locationContext, slots) {
+  function readPage(page, locationContext, slots, imageSourcePreference) {
     const slot = slots.get(page);
     if (!slot) return null;
     if (slot.querySelector(spec.unsupportedSelector)) throw galleryError('BATCH_UNSUPPORTED_MEDIA');
     const image = slot.querySelector(spec.imageSelector);
     if (!image) return null;
-    const target = galleryMedia(image, spec, locationContext);
+    const target = galleryMedia(image, spec, locationContext, imageSourcePreference);
     if (!target) return null;
     const referrer = new URL(locationContext.href);
     if (spec.clearQuery) referrer.search = '';

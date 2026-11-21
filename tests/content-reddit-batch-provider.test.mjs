@@ -22,7 +22,7 @@ test('only offers Reddit batch for the selected post gallery image', () => {
   assert.equal(resolveRedditBatchContext({ element: fixture.images[0], locationContext: new URL('https://www.reddit.com/gallery/1w3gag0') }).provider, 'reddit');
 });
 
-test('collects all hidden slides in slot order using the highest srcset, without clicking', async () => {
+test('collects slides in slot order using the highest srcset and restores the initial slide', async () => {
   const fixture = gallery({ current: 2, order: [3, 1, 2] });
   const items = await collectAssetBatchItems(fixture.context, { locationContext });
   assert.deepEqual(items.map((item) => item.asset.source), [1, 2, 3].map(mediaUrl));
@@ -30,7 +30,17 @@ test('collects all hidden slides in slot order using the highest srcset, without
   assert.deepEqual(items.map((item) => new URL(item.referrerUrl).search), ['?img_index=1', '?img_index=2', '?img_index=3']);
   assert.equal(items[0].source, 'www.reddit.com');
   assert.equal(items[0].asset.type, 'image');
-  assert.deepEqual(fixture.clicks, []);
+  assert.deepEqual(fixture.clicks, [1, 2, 3, 2]);
+});
+
+test('uses the larger source advertised when each preview-only slide is selected', async () => {
+  const fixture = gallery({ current: 2, order: [3, 1, 2], responsiveOnSelection: true });
+  const items = await collectAssetBatchItems(fixture.context, { locationContext });
+
+  assert.deepEqual(items.map(item => item.asset.source), [1, 2, 3].map(mediaUrl));
+  assert.deepEqual(items.map(item => new URL(item.referrerUrl).search), ['?img_index=1', '?img_index=2', '?img_index=3']);
+  assert.deepEqual(fixture.clicks, [1, 2, 3, 2]);
+  assert.equal(fixture.current(), 2);
 });
 
 test('uses scoped navigation for lazy images and restores the starting slide', async () => {
@@ -38,7 +48,7 @@ test('uses scoped navigation for lazy images and restores the starting slide', a
   const items = await collectRedditBatchItems({ context: fixture.context, locationContext, waitFor: immediateWait });
   assert.equal(items.length, 5);
   assert.equal(fixture.current(), 2);
-  assert.deepEqual(fixture.clicks, [3, 4, 5, 4, 3, 2]);
+  assert.deepEqual(fixture.clicks, [1, 2, 3, 4, 5, 4, 3, 2]);
 });
 
 test('rejects unresolved or missing slots and restores the carousel after failure', async () => {
@@ -78,7 +88,7 @@ test('rejects a count change while collecting instead of silently returning a pa
 });
 
 test('enabled Reddit batch sends one ordered batch request; disabled sends only the selected image', async (t) => {
-  const fixture = gallery();
+  const fixture = gallery({ current: 2, responsiveOnSelection: true });
   const messages = [];
   const originalChrome = globalThis.chrome;
   t.after(() => { if (originalChrome === undefined) delete globalThis.chrome; else globalThis.chrome = originalChrome; });
@@ -167,7 +177,7 @@ function mediaUrl(index) {
 
 async function immediateWait(predicate) { return predicate(); }
 
-function gallery({ count = 3, current = 1, order = null, missing = [], loadOnClick = true } = {}) {
+function gallery({ count = 3, current = 1, order = null, missing = [], loadOnClick = true, responsiveOnSelection = false } = {}) {
   let total = count;
   const clicks = [];
   const images = [];
@@ -203,7 +213,11 @@ function gallery({ count = 3, current = 1, order = null, missing = [], loadOnCli
       setSource(value) { source = value; },
       getAttribute(name) {
         if (name === 'src') return this.src;
-        if (name === 'srcset' && source !== null) return `${this.src} 640w, ${mediaUrl(source)} 1080w`;
+        if (name === 'srcset' && source !== null) {
+          return responsiveOnSelection && current !== page
+            ? `${this.src} 640w`
+            : `${this.src} 640w, ${mediaUrl(source)} 1080w`;
+        }
         return null;
       },
       closest(selector) { return selector === 'gallery-carousel' ? carousel : selector === 'figure' ? {} : null; },

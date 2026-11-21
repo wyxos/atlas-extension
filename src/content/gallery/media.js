@@ -1,8 +1,11 @@
 import { getAssetTarget, getCurrentAssetSourcePreferences } from '../assets.js';
-export function galleryMedia(image, spec, location) {
+export function galleryImageSourcePreference(spec, location) {
   const host = location?.hostname ?? (() => { try { return new URL(location?.href).hostname; } catch { return ''; } })();
-  const explicit = getCurrentAssetSourcePreferences().profiles.some(profile => profile.domain === host.replace(/^www\./, ''));
-  const asset = getAssetTarget(image, { siteDomain: host, ...(explicit ? {} : { imageSourcePreference: spec.sourceMode }),
+  const profile = getCurrentAssetSourcePreferences().profiles.find(profile => profile.domain === host.replace(/^www\./, ''));
+  return profile?.asset.imageSourcePreference ?? spec.sourceMode;
+}
+export function galleryMedia(image, spec, location, imageSourcePreference = galleryImageSourcePreference(spec, location)) {
+  const asset = getAssetTarget(image, { imageSourcePreference,
     // A gallery video may acquire its URL through currentSrc after insertion.
     // Do not capture the page fallback while it is still loading. Ready blob
     // players retain the same extraction fallback as individual video capture.
