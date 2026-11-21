@@ -206,6 +206,7 @@ function buildAssetMetadata(asset) {
     Object.entries({
       asset_type: asset.type,
       top_page_url: asset.topPageUrl,
+      network_media_kind: asset.networkMediaKind,
       resolution: asset.resolution,
       ...(validDimensions ? { width, height } : {}),
       // Additive capture details (drop zone). Desktop's AssetMetadata accepts

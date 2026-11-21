@@ -27,6 +27,7 @@ import {
 import { collectReactionRuntimeContext } from './reaction-runtime-context.js';
 import { createRequestSessionCapture } from './request-session-capture.js';
 import { withReactionPageContext } from './reaction-page-context.js';
+import { withReactionNetworkSource } from './reaction-network-source.js';
 import { loadAssetSourcePreferences } from '../shared/asset-source-preferences.js';
 import { createLoadNextTabsScheduler } from './load-next-tabs-scheduler.js';
 import { loadNextTabsRequestType, stopNextTabsLoadRequestType } from '../shared/load-next-tabs-messages.js';
@@ -275,6 +276,7 @@ async function handleAtlasApiMessage(message, tabId, frameId, documentId) {
       transport,
     });
   }
+  message = withReactionNetworkSource(message, requestSessionCapture, { tabId, frameId, documentId });
   return postAssetReaction({
     preferences: await loadAssetSourcePreferences(),
     asset: message.asset,

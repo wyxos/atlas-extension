@@ -28,11 +28,12 @@ test('location bridge does not reserve global page-world lexical names', () => {
       },
     },
     installRequestSessionObserver() {},
+    createVideoNetworkSourceObserver() {},
   };
   context.window.window = context.window;
   vm.createContext(context);
 
-  vm.runInContext(source.replace(/^import .*;\s*/m, ''), context);
+  vm.runInContext(source.replace(/^import .*;\s*/gm, ''), context);
 
   assert.doesNotThrow(() => {
     vm.runInContext(`

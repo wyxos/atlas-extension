@@ -1,4 +1,5 @@
 import { installRequestSessionObserver } from './request-session-observer.js';
+import { createVideoNetworkSourceObserver } from './video-network-source.js';
 
 (() => {
   const eventName = 'atlas-extension-location-change';
@@ -6,6 +7,7 @@ import { installRequestSessionObserver } from './request-session-observer.js';
 
   if (window[installKey] !== true) {
     installRequestSessionObserver(window);
+    createVideoNetworkSourceObserver(window);
     Object.defineProperty(window, installKey, {
       configurable: false,
       value: true,

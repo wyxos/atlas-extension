@@ -189,7 +189,11 @@ export function createRequestSessionCapture({ now = () => Date.now(), maxTabs = 
       return false;
     });
   }
-  return { observe, observePage, complete, finish, snapshot, removeTab, bind };
+  function observedUrl(tabId, url, { frameId, documentId }) {
+    const entry = tabs.get(tabId)?.get(requestKey({ url, frameId, documentId }));
+    return Boolean(entry?.browserAccepted && !entry.invalid && now() - entry.capturedAt <= maxAgeMs);
+  }
+  return { observe, observePage, complete, finish, snapshot, observedUrl, removeTab, bind };
 }
 
 function mergeHeaders(browser, page) {

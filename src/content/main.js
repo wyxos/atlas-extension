@@ -1,6 +1,7 @@
 import { browserPageContext } from './browser-page-context.js';
 import { createBrowserActions } from './browser-actions.js';
 import { mergeReferrerCounts } from './referrer-counts.js';
+import { withVideoNetworkCandidate } from './video-network-source.js';
 import { matchesReactionFile, submitReaction } from './provider-reaction.js';
 import { describeAssetElement, getCurrentAssetSourcePreferences, initializeAssetSourcePreferences, refreshReactionImage } from './assets.js';
 import { createBatchProviderState } from './batch-provider-state.js';
@@ -160,7 +161,7 @@ function getOverlayController() {
     onRate: rateBadge,
     onReact: handleBadgeReaction,
     cancelInspection: galleryRuntime.cancelInspection,
-    inspectReaction: createReactionInspector({ assetsById, batchContextsById, badgeStatesById, runtime: galleryRuntime,
+    inspectReaction: createReactionInspector({ assetsById, elementsById, batchContextsById, badgeStatesById, runtime: galleryRuntime,
       documentContext: document, locationContext: window.location }),
   });
   return overlayController;
@@ -301,9 +302,8 @@ async function performBadgeReaction(event) {
   if (!await refreshReactionImage(elementsById.get(event.id), syncAsset)) return showOperationError('The image changed. Try the reaction again.');
   const asset = assetsById.get(event.id);
   const currentState = badgeStatesById.get(event.id) ?? {};
-  if (asset === undefined || currentState.isBusy || currentState.isDeleting || currentState.isRatingSaving) {
-    return;
-  }
+  if (asset === undefined || currentState.isBusy || currentState.isDeleting || currentState.isRatingSaving) return;
+  const reactionAsset = withVideoNetworkCandidate(asset, elementsById.get(event.id));
   const reactionStartedAt = performanceDiagnostics.start();
   const downloadAction = await resolveDownloadActionForReaction({
     asset,
@@ -344,7 +344,7 @@ async function performBadgeReaction(event) {
         }
       },
       submit: (useBrowserDownload) => postAssetOrBatchReaction({
-        asset, batchContext, currentState: { ...currentState, draftRating: stateAtSubmit.draftRating },
+        asset: reactionAsset, batchContext, currentState: { ...currentState, draftRating: stateAtSubmit.draftRating },
         documentContext: document, downloadAction, event, locationContext: window.location, useBrowserDownload,
       }),
     });
@@ -368,7 +368,7 @@ async function performBadgeReaction(event) {
     return;
   }
   try {
-    statusChecks.markAssetSourceChecked(asset.source, payload);
+    statusChecks.markAssetSourceChecked(reactionAsset.networkMediaCandidate && payload.asset_url ? payload.asset_url : asset.source, payload);
     if (shouldApplyAssetResponse(asset, assetsById.get(event.id))) {
       updateBadgeState(event.id, {
         ...payload, isBusy: false, reactionFailure: null, submittingReaction: null,
