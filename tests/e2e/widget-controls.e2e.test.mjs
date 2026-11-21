@@ -48,16 +48,15 @@ test('widget saves a draft with its reaction, rates independently, and resets si
   await downloaded;
 
   await modal.evaluate(element => {
-    element.dataset.opacityTransitions = '0';
     element.addEventListener('transitionend', event => {
       if (event.target === element && event.propertyName === 'opacity') {
-        element.dataset.opacityTransitions = String(Number(element.dataset.opacityTransitions) + 1);
+        element.dataset.opacityTransitionEnded = '';
       }
     });
   });
   await settingsButton.click();
   await dialog.waitFor();
-  await page.locator('dialog[data-opacity-transitions="1"]').waitFor();
+  await page.locator('dialog[open][data-opacity-transition-ended]').waitFor();
   assert.ok((await dialog.boundingBox()).width > (await badge.boundingBox()).width);
   assert.equal(await badge.getByRole('button', { name: /open in atlas|delete/i }).count(), 0);
   await openInAtlas.waitFor();
@@ -88,7 +87,7 @@ test('widget saves a draft with its reaction, rates independently, and resets si
   assert.ok(Math.abs((await closeTab.boundingBox()).height - expandedHeight) < 1);
   await closeOptions.click();
   await dialog.waitFor({ state: 'hidden' });
-  assert.equal(await modal.getAttribute('data-opacity-transitions'), '2');
+  assert.equal(await modal.evaluate(element => element.open), false);
   assert.equal(await settingsButton.evaluate(button => button === button.getRootNode().activeElement), true);
 
   await badge.getByRole('button', { name: 'Rate NSFW' }).click();

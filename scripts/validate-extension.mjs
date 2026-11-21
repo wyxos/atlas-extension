@@ -343,7 +343,7 @@ if (contentBadge !== null) {
   expect(contentBadge.includes('Volume2'), 'src/content/AssetBadge.vue must render an audio type icon');
   expect(contentBadge.includes('data-atlas-asset-badge'), 'src/content/AssetBadge.vue must render static asset badges');
   expect(contentBadge.includes('atlas-static-icons'), 'src/content/AssetBadge.vue must render static reaction icons');
-  for (const eventName of ['batch-toggle', 'rate', 'react', 'settings']) {
+  for (const eventName of ['rate', 'react', 'settings']) {
     expect(
       contentBadge.includes(`"${eventName}"`),
       `src/content/AssetBadge.vue must emit ${eventName} clicks`,
@@ -355,6 +355,7 @@ if (contentBadge !== null) {
 }
 
 if (widgetSettingsDialog !== null) {
+  expect(widgetSettingsDialog.includes('"batch-toggle"'), 'Widget settings must expose batch mode');
   expect(widgetSettingsDialog.includes('"close-mode-change"'), 'Widget settings must expose close tab controls');
   expect(widgetSettingsDialog.includes('"placement-reset"'), 'Widget settings must expose a position reset');
   expect(widgetSettingsDialog.includes('canOpenFile') && widgetSettingsDialog.includes('ExternalLink'), 'Widget settings must expose opening downloaded files in Atlas');

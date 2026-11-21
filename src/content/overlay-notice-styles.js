@@ -48,11 +48,5 @@ export function getOverlayNoticeStyles() {
       position: absolute;
       right: 0;
     }
-
-    .atlas-static-close-mode-unavailable {
-      color: var(--content-warning);
-      font-size: 10px;
-      line-height: 1.3;
-    }
   `;
 }

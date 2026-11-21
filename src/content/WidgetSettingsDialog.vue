@@ -1,5 +1,5 @@
 <script setup>
-import { ChevronDown, ExternalLink, LoaderCircle, RotateCcw, Settings, Timer, Trash2, X } from "@lucide/vue";
+import { ChevronDown, ExternalLink, Layers, LoaderCircle, RotateCcw, Settings, Timer, Trash2, X } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import ExtensionDialog from "./ExtensionDialog.vue";
 import { closeTabModes } from "../shared/close-tab-preferences.js";
@@ -10,7 +10,7 @@ const props = defineProps({
   portalTarget: { type: null, default: null },
   returnFocus: { type: null, default: null },
 });
-const emit = defineEmits(["cancel", "close-mode-change", "delete", "open-file", "placement-reset"]);
+const emit = defineEmits(["batch-toggle", "cancel", "close-mode-change", "delete", "open-file", "placement-reset"]);
 const deleteButton = ref(null);
 const closeButton = ref(null);
 const closeTabExpanded = ref(true);
@@ -114,6 +114,29 @@ watch(() => props.badge?.canDeleteFile, available => {
       <p v-if="closeModeError" class="atlas-widget-option-error" role="status">
         {{ closeModeError }}
       </p>
+
+      <template v-if="badge?.batch?.available">
+        <label class="atlas-widget-option atlas-widget-batch">
+          <Layers :size="16" aria-hidden="true" />
+          <span class="atlas-widget-batch-copy">
+            <span id="atlas-widget-batch-label">Batch mode</span>
+            <span id="atlas-widget-batch-description">Queue all files in a post when you react.</span>
+          </span>
+          <input
+            type="checkbox"
+            aria-labelledby="atlas-widget-batch-label"
+            aria-describedby="atlas-widget-batch-description"
+            :checked="badge.batch.checked"
+            :disabled="badge.isBusy || badge.isDeleting || badge.batch.supported === false"
+            :aria-disabled="badge.batch.saving || undefined"
+            @click="badge.batch.saving && $event.preventDefault()"
+            @change="emit('batch-toggle', $event.target.checked)"
+          >
+        </label>
+        <p v-if="badge.batch.error || badge.batch.unsupportedMessage" class="atlas-widget-option-error" role="status">
+          {{ badge.batch.error || badge.batch.unsupportedMessage }}
+        </p>
+      </template>
 
       <button
         type="button"

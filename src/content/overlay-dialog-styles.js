@@ -190,13 +190,15 @@ export function getOverlayDialogStyles() {
       flex-shrink: 0;
     }
     .atlas-widget-options-close:hover,
-    .atlas-widget-option:hover:not(:disabled, [aria-disabled="true"]),
+    .atlas-widget-option:hover:not(:disabled, [aria-disabled="true"], :has(input:disabled, input[aria-disabled="true"])),
     .atlas-widget-close-tab-choice:hover:not(:has(:disabled, [aria-disabled="true"])) { background: var(--muted-hover); }
     .atlas-widget-option:disabled,
     .atlas-widget-option[aria-disabled="true"],
+    .atlas-widget-batch:has(input:disabled),
     .atlas-widget-close-tab-choice:has(:disabled) { cursor: default; opacity: 0.55; }
     [data-slot="alert-dialog-content"] button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
     .atlas-widget-option:focus-visible,
+    .atlas-widget-batch:has(input:focus-visible),
     .atlas-widget-close-tab-choice:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
 
     .atlas-widget-option-current {
@@ -237,6 +239,18 @@ export function getOverlayDialogStyles() {
       width: 15px;
     }
     .atlas-widget-close-tab-choice input:focus-visible { outline: none; }
+
+    .atlas-widget-batch:has(input[aria-disabled="true"]) { cursor: wait; }
+    .atlas-widget-batch-copy { display: grid; flex: 1; gap: 2px; min-width: 0; }
+    .atlas-widget-batch-copy > :last-child { color: var(--muted-foreground); font-size: 12px; }
+    .atlas-widget-batch input {
+      accent-color: var(--primary);
+      flex: 0 0 15px;
+      height: 15px;
+      margin: 0;
+      width: 15px;
+    }
+    .atlas-widget-batch input:focus-visible { outline: none; }
 
     .atlas-widget-close-tab-content {
       display: grid;

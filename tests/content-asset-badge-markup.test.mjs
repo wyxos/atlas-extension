@@ -17,14 +17,16 @@ test('asset badge uses icon metadata instead of Atlas fallback or type text', ()
   assert.match(source, /Volume2/);
 });
 
-test('asset badge exposes a compact batch checkbox when available', () => {
-  assert.match(source, /badge\.batch\?\.available/);
-  assert.match(source, /type="checkbox"/);
-  assert.match(source, /batch-toggle/);
-  assert.match(source, /badge\.batch\.saving/);
-  assert.match(source, /badge\.batch\.supported === false/);
-  assert.match(source, /badge\.batch\?\.error/);
-  assert.match(source, /badge\.batch\.unsupportedMessage/);
+test('widget options owns the batch checkbox and feedback when available', () => {
+  const settings = fs.readFileSync(path.resolve(import.meta.dirname, '../src/content/WidgetSettingsDialog.vue'), 'utf8');
+  assert.doesNotMatch(source, /badge\.batch|batch-toggle/);
+  assert.match(settings, /badge\?\.batch\?\.available/);
+  assert.match(settings, /type="checkbox"/);
+  assert.match(settings, /batch-toggle/);
+  assert.match(settings, /badge\.batch\.saving/);
+  assert.match(settings, /badge\.batch\.supported === false/);
+  assert.match(settings, /badge\.batch\.error/);
+  assert.match(settings, /badge\.batch\.unsupportedMessage/);
 });
 
 test('asset badge exposes settings and keeps the close tab controls in its page dialog', () => {

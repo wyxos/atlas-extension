@@ -73,7 +73,6 @@ function openSettings(badge, trigger) {
       <AssetBadge
         v-else
         :badge="badge"
-        @batch-toggle="$emit('batch-toggle', { id: badge.id, checked: $event })"
         @placement-change="$emit('placement-change', { id: badge.id, ...$event })"
         @rate="$emit('rate', { id: badge.id, contentRating: $event })"
         @react="$emit('react', { id: badge.id, type: $event })"
@@ -88,7 +87,6 @@ function openSettings(badge, trigger) {
       <AssetBadge
         v-else
         :badge="badge"
-        @batch-toggle="$emit('batch-toggle', { id: badge.id, checked: $event })"
         @placement-change="$emit('placement-change', { id: badge.id, ...$event })"
         @rate="$emit('rate', { id: badge.id, contentRating: $event })"
         @react="$emit('react', { id: badge.id, type: $event })"
@@ -101,6 +99,7 @@ function openSettings(badge, trigger) {
     :open="settingsOpen && settingsBadge !== null"
     :portal-target="portalTarget"
     :return-focus="settingsTrigger"
+    @batch-toggle="$emit('batch-toggle', { id: settingsBadge.id, checked: $event })"
     @cancel="settingsOpen = false"
     @close-mode-change="$emit('close-mode-change', { mode: $event })"
     @delete="$emit('delete', { id: settingsBadge.id })"

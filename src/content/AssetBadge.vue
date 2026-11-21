@@ -20,7 +20,7 @@ defineProps({
   },
 });
 
-const emit = defineEmits(["batch-toggle", "placement-change", "rate", "react", "settings"]);
+const emit = defineEmits(["placement-change", "rate", "react", "settings"]);
 
 const iconSize = 18;
 const metaIconSize = 14;
@@ -169,32 +169,6 @@ function handleBadgeShortcut(event) {
       </button>
     </div>
 
-    <div
-      v-if="badge.batch?.available"
-      class="atlas-static-controls"
-    >
-      <label
-        class="atlas-static-batch"
-        :title="badge.batch.supported === false
-          ? badge.batch.unsupportedMessage
-          : 'Queue every file in this post'"
-      >
-        <input
-          type="checkbox"
-          :checked="badge.batch.checked"
-          :disabled="badge.isBusy || badge.isDeleting || badge.batch.saving || badge.batch.supported === false"
-          @change.stop="$emit('batch-toggle', $event.target.checked)"
-          @click.stop
-        >
-        <span>Batch</span>
-      </label>
-      <span
-        v-if="badge.batch?.supported === false"
-        class="atlas-static-close-mode-unavailable"
-        role="status"
-      >{{ badge.batch.unsupportedMessage }}</span>
-    </div>
-
     <div class="atlas-static-icons">
       <div class="atlas-static-icon-group" role="group" aria-label="Reactions">
         <button
@@ -266,13 +240,6 @@ function handleBadgeShortcut(event) {
       role="status"
     >
       {{ badge.failureMessage }}
-    </p>
-    <p
-      v-else-if="badge.batch?.error"
-      class="atlas-static-close-error"
-      role="status"
-    >
-      {{ badge.batch.error }}
     </p>
     <p
       v-else-if="badge.closeTabError"
