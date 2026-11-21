@@ -172,7 +172,6 @@ export function getOverlayStyles() {
 
     @media (pointer: coarse) {
       [${badgeAttribute}] .atlas-static-icon,
-      [${badgeAttribute}] .atlas-static-file-action,
       .atlas-static-drag-handle { min-height: 44px; min-width: 44px; }
       .atlas-static-meta { grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr) auto; }
       .atlas-static-icon-group { flex-wrap: wrap; gap: 0; }
@@ -181,48 +180,6 @@ export function getOverlayStyles() {
     @media (prefers-reduced-motion: reduce) {
       .atlas-static-progress-fill { transition: none !important; }
       .atlas-static-spinner { animation: none !important; }
-    }
-
-    .atlas-static-file-action {
-      align-items: center;
-      appearance: none;
-      background: var(--muted);
-      border: 0;
-      border-radius: 4px;
-      color: var(--foreground);
-      cursor: pointer;
-      display: inline-flex;
-      justify-content: center;
-      padding: 4px;
-      pointer-events: auto;
-      text-decoration: none;
-    }
-
-    .atlas-static-file-action:hover,
-    .atlas-static-file-action:focus-visible {
-      background: var(--muted-hover);
-      outline: none;
-    }
-
-    .atlas-static-file-action-danger {
-      background: var(--destructive);
-      color: var(--destructive-foreground);
-    }
-
-    .atlas-static-file-action-danger:hover,
-    .atlas-static-file-action-danger:focus-visible {
-      background: var(--destructive-hover);
-    }
-
-    .atlas-static-file-action:disabled {
-      cursor: wait;
-      opacity: 0.55;
-    }
-
-    .atlas-static-file-action svg {
-      display: block;
-      height: 18px;
-      width: 18px;
     }
 
     .atlas-static-spinner {

@@ -16,7 +16,16 @@ test('widget saves a draft with its reaction, rates independently, and resets si
   const settingsButton = badge.getByRole('button', { name: 'Atlas widget settings' });
   const modal = page.locator('dialog[data-atlas-widget-settings]');
   const dialog = modal.getByRole('dialog', { name: 'Atlas widget settings' });
+  const openInAtlas = dialog.getByRole('button', { name: 'Open in Atlas' });
+  const deleteFromAtlas = dialog.getByRole('button', { name: 'Delete from Atlas' });
   await badge.waitFor();
+
+  await settingsButton.click();
+  await dialog.waitFor();
+  assert.equal(await openInAtlas.count(), 0);
+  assert.equal(await deleteFromAtlas.count(), 0);
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.waitFor({ state: 'hidden' });
 
   await badge.getByRole('button', { name: 'Rate Sketchy' }).click();
   await badge.locator('[aria-label="Rate Sketchy"][aria-pressed="true"].atlas-static-rating-draft').waitFor();
@@ -47,6 +56,9 @@ test('widget saves a draft with its reaction, rates independently, and resets si
   await dialog.waitFor();
   await page.locator('dialog[data-opacity-transitions="1"]').waitFor();
   assert.ok((await dialog.boundingBox()).width > (await badge.boundingBox()).width);
+  assert.equal(await badge.getByRole('button', { name: /open in atlas|delete/i }).count(), 0);
+  await openInAtlas.waitFor();
+  await deleteFromAtlas.waitFor();
   await atlas.screenshot(page, 'widget-settings.png');
   await dialog.getByRole('button', { name: 'After download queues' }).click();
   await dialog.locator('button[aria-pressed="true"]').filter({ hasText: 'After download queues' }).waitFor();
@@ -80,6 +92,7 @@ test('widget saves a draft with its reaction, rates independently, and resets si
   await dialog.locator('button[aria-disabled="false"]').filter({ hasText: 'Reset position' }).waitFor();
   assert.ok(Math.abs((await badge.boundingBox()).x - start.x) > 5);
   await atlas.screenshot(page, 'widget-settings-narrow.png');
+  if (settings.artifactDir) await dialog.screenshot({ path: `${settings.artifactDir}/cog-panel.png` });
   await dialog.getByRole('button', { name: 'Reset position' }).click();
   await dialog.locator('button[aria-disabled="true"]').filter({ hasText: 'Reset position' }).waitFor();
   await page.keyboard.press('Escape');
@@ -88,6 +101,12 @@ test('widget saves a draft with its reaction, rates independently, and resets si
   assert.ok(Math.abs(end.x - start.x) < 1 && Math.abs(end.y - start.y) < 1);
   const placements = atlas.desktop.log.filter(entry => entry.path === '/v1/runtime-policy/widget-placement');
   assert.deepEqual(placements.at(-1).body, { site_domain: '127.0.0.1', placement: null });
+
+  await settingsButton.click();
+  await deleteFromAtlas.click();
+  await dialog.getByRole('group', { name: 'File actions' }).waitFor({ state: 'hidden' });
+  assert.equal(atlas.desktop.files.has(file.id), false);
+  assert.equal(await dialog.getByRole('button', { name: 'Done' }).evaluate(button => button.getRootNode().activeElement === button), true);
   assert.deepEqual(atlas.desktop.unexpected, []);
 });
 

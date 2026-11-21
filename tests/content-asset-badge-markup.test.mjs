@@ -51,8 +51,12 @@ test('asset badge listens for local shortcut reactions on non-control surfaces',
   assert.match(source, /@contextmenu="handleBadgeShortcut"/);
 });
 
-test('asset badge opens downloaded files through the Desktop command', () => {
-  assert.match(source, /badge\.canOpenFile/);
-  assert.match(source, /emit\('open-file'\)/);
-  assert.doesNotMatch(source, /atlasFileUrl|atlas_url/);
+test('the settings panel owns downloaded file actions and preserves background opening', () => {
+  const settings = fs.readFileSync(path.resolve(import.meta.dirname, '../src/content/WidgetSettingsDialog.vue'), 'utf8');
+  assert.doesNotMatch(source, /canOpenFile|canDeleteFile|open-file/);
+  assert.match(settings, /badge\.canOpenFile/);
+  assert.match(settings, /badge\.canDeleteFile/);
+  assert.match(settings, /emit\('open-file'\)/);
+  assert.match(settings, /@auxclick\.middle\.stop\.prevent="emit\('open-file', false\)"/);
+  assert.doesNotMatch(settings, /atlasFileUrl|atlas_url/);
 });

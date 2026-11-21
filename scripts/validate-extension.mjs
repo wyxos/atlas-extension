@@ -337,23 +337,18 @@ if (contentBadge !== null) {
   expect(reactionIcons.includes('ThumbsUp'), 'src/content/AssetBadge.vue must render the like icon');
   expect(reactionIcons.includes('Ban'), 'src/content/AssetBadge.vue must render the blacklist icon');
   expect(reactionIcons.includes('Laugh'), 'src/content/AssetBadge.vue must render the Atlas funny icon');
-  expect(contentBadge.includes('ExternalLink'), 'src/content/AssetBadge.vue must render the Atlas file link icon');
-  expect(contentBadge.includes('Trash2'), 'src/content/AssetBadge.vue must render the delete icon');
   expect(contentBadge.includes('LoaderCircle'), 'src/content/AssetBadge.vue must render loading spinners');
   expect(contentBadge.includes('ImageIcon'), 'src/content/AssetBadge.vue must render an image type icon');
   expect(contentBadge.includes('Video'), 'src/content/AssetBadge.vue must render a video type icon');
   expect(contentBadge.includes('Volume2'), 'src/content/AssetBadge.vue must render an audio type icon');
   expect(contentBadge.includes('data-atlas-asset-badge'), 'src/content/AssetBadge.vue must render static asset badges');
   expect(contentBadge.includes('atlas-static-icons'), 'src/content/AssetBadge.vue must render static reaction icons');
-  for (const eventName of ['batch-toggle', 'delete', 'rate', 'react', 'settings']) {
+  for (const eventName of ['batch-toggle', 'rate', 'react', 'settings']) {
     expect(
       contentBadge.includes(`"${eventName}"`),
       `src/content/AssetBadge.vue must emit ${eventName} clicks`,
     );
   }
-  expect(contentBadge.includes('canOpenFile'), 'src/content/AssetBadge.vue must render downloaded file open commands');
-  expect(contentBadge.includes("emit('open-file')"), 'src/content/AssetBadge.vue must route file opens through Desktop');
-  expect(contentBadge.includes('canDeleteFile'), 'src/content/AssetBadge.vue must render downloaded file delete actions');
   expect(contentBadge.includes('progressLabel'), 'src/content/AssetBadge.vue must render dynamic progress text');
   expect(!contentBadge.includes('>Atlas</'), 'src/content/AssetBadge.vue must not render the Atlas fallback brand text');
   expect(!contentBadge.includes('badge.summary'), 'src/content/AssetBadge.vue must not render asset type as text');
@@ -362,6 +357,8 @@ if (contentBadge !== null) {
 if (widgetSettingsDialog !== null) {
   expect(widgetSettingsDialog.includes('"close-mode-change"'), 'Widget settings must expose close tab controls');
   expect(widgetSettingsDialog.includes('"placement-reset"'), 'Widget settings must expose a position reset');
+  expect(widgetSettingsDialog.includes('canOpenFile') && widgetSettingsDialog.includes('ExternalLink'), 'Widget settings must expose opening downloaded files in Atlas');
+  expect(widgetSettingsDialog.includes('canDeleteFile') && widgetSettingsDialog.includes('Trash2'), 'Widget settings must expose deletion of downloaded files');
 }
 
 if (contentOverlayStyles !== null) {

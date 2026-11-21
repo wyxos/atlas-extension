@@ -159,11 +159,21 @@ export function getOverlayDialogStyles() {
       color: var(--primary-foreground);
     }
     .atlas-widget-setting-options button[aria-pressed="true"]:hover:not(:disabled) { background: var(--primary-hover); }
-    .atlas-widget-setting-options button:disabled,
+    [data-atlas-widget-settings] button:disabled,
     [data-atlas-widget-settings] button[aria-disabled="true"] { cursor: default; opacity: 0.55; }
     .atlas-widget-setting p, .atlas-widget-setting-error { color: var(--content-unsafe); margin: 0; }
     [data-slot="alert-dialog-content"] button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-    .atlas-widget-reset { align-items: center; display: inline-flex; gap: 6px; }
+    .atlas-widget-file {
+      border-bottom: 1px solid var(--border);
+      display: grid;
+      gap: 8px;
+      padding-bottom: 14px;
+    }
+    .atlas-widget-file-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .atlas-widget-icon-action { align-items: center; display: inline-flex; gap: 6px; }
+    .atlas-widget-delete { background: var(--destructive); color: var(--destructive-foreground); }
+    .atlas-widget-delete:hover,
+    .atlas-widget-delete:focus-visible { background: var(--destructive-hover); }
 
     @media (pointer: coarse) {
       [data-atlas-widget-settings] button { min-height: 44px; }

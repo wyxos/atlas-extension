@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, shallowRef } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 import AssetBadge from "./AssetBadge.vue";
 import AssetSheet from "./AssetSheet.vue";
 import ReactionUpdateDialog from "./ReactionUpdateDialog.vue";
@@ -33,12 +33,17 @@ const props = defineProps({
 });
 
 defineEmits(["dismiss-error", "batch-toggle", "close-mode-change", "confirm", "delete", "open-file", "placement-change", "placement-reset", "rate", "react", "reaction-confirm"]);
-const settingsBadgeId = ref(null);
+const settingsAsset = shallowRef(null);
 const settingsOpen = ref(false);
 const settingsTrigger = shallowRef(null);
-const settingsBadge = computed(() => props.badges.find(badge => badge.id === settingsBadgeId.value) ?? null);
-function openSettings(id, trigger) {
-  settingsBadgeId.value = id;
+const settingsBadge = computed(() => props.badges.find(badge => (
+  badge.id === settingsAsset.value?.id && badge.source === settingsAsset.value?.source
+)) ?? null);
+watch(settingsBadge, badge => {
+  if (!badge) settingsOpen.value = false;
+});
+function openSettings(badge, trigger) {
+  settingsAsset.value = { id: badge.id, source: badge.source };
   settingsTrigger.value = trigger;
   settingsOpen.value = true;
 }
@@ -69,12 +74,10 @@ function openSettings(id, trigger) {
         v-else
         :badge="badge"
         @batch-toggle="$emit('batch-toggle', { id: badge.id, checked: $event })"
-        @delete="$emit('delete', { id: badge.id })"
-        @open-file="$emit('open-file', { id: badge.id, ...($event === false ? { activate: false } : {}) })"
         @placement-change="$emit('placement-change', { id: badge.id, ...$event })"
         @rate="$emit('rate', { id: badge.id, contentRating: $event })"
         @react="$emit('react', { id: badge.id, type: $event })"
-        @settings="openSettings(badge.id, $event)"
+        @settings="openSettings(badge, $event)"
       />
     </Teleport>
     <template v-else>
@@ -86,12 +89,10 @@ function openSettings(id, trigger) {
         v-else
         :badge="badge"
         @batch-toggle="$emit('batch-toggle', { id: badge.id, checked: $event })"
-        @delete="$emit('delete', { id: badge.id })"
-        @open-file="$emit('open-file', { id: badge.id, ...($event === false ? { activate: false } : {}) })"
         @placement-change="$emit('placement-change', { id: badge.id, ...$event })"
         @rate="$emit('rate', { id: badge.id, contentRating: $event })"
         @react="$emit('react', { id: badge.id, type: $event })"
-        @settings="openSettings(badge.id, $event)"
+        @settings="openSettings(badge, $event)"
       />
     </template>
   </template>
@@ -102,6 +103,8 @@ function openSettings(id, trigger) {
     :return-focus="settingsTrigger"
     @cancel="settingsOpen = false"
     @close-mode-change="$emit('close-mode-change', { mode: $event })"
+    @delete="$emit('delete', { id: settingsBadge.id })"
+    @open-file="$emit('open-file', { id: settingsBadge.id, ...($event === false ? { activate: false } : {}) })"
     @placement-reset="$emit('placement-reset', { id: settingsBadge.id })"
   />
   <ReferrerOpenDialog

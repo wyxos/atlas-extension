@@ -214,6 +214,18 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
         setRating(file, body.content_rating);
         return ok(200, { file: { id: file.id, ...ratingPayload(file) } });
       }
+      const deleteFile = /^\/v1\/files\/(\d+)$/.exec(apiPath);
+      if (request.method === 'DELETE' && deleteFile) {
+        const id = Number(deleteFile[1]);
+        const file = files.get(id);
+        if (!request.headers['idempotency-key'] || body?.also_delete_record !== true || body?.also_from_disk !== true) {
+          return fail(400, 'INVALID_FILE_DELETE', 'Both the record and its stored file must be deleted.');
+        }
+        if (!file) return fail(404, 'FILE_NOT_FOUND', 'The file was not found.');
+        if (file.stored) await fs.unlink(file.stored.path);
+        files.delete(id);
+        return ok(200, { deleted: true, file_id: id });
+      }
       unexpected.push(`${request.method} ${apiPath}`);
       return fail(404, 'NOT_FOUND', 'The Atlas API endpoint was not found.');
     } catch (error) {

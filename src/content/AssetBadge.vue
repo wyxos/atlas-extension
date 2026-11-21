@@ -1,6 +1,5 @@
 <script setup>
 import {
-  ExternalLink,
   ImageIcon,
   LoaderCircle,
   GripHorizontal,
@@ -8,7 +7,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShieldHalf,
-  Trash2,
   Video,
   Volume2,
 } from "@lucide/vue";
@@ -22,7 +20,7 @@ defineProps({
   },
 });
 
-const emit = defineEmits(["batch-toggle", "delete", "open-file", "placement-change", "rate", "react", "settings"]);
+const emit = defineEmits(["batch-toggle", "placement-change", "rate", "react", "settings"]);
 
 const iconSize = 18;
 const metaIconSize = 14;
@@ -248,45 +246,6 @@ function handleBadgeShortcut(event) {
           </button>
         </div>
       </div>
-
-      <button
-        v-if="badge.canOpenFile"
-        type="button"
-        class="atlas-static-file-action"
-        :disabled="badge.isBusy || badge.isDeleting || badge.isRatingSaving"
-        aria-label="Open file in Atlas"
-        title="Open file in Atlas"
-        @click.stop.prevent="emit('open-file')"
-        @mousedown.middle.stop.prevent
-        @auxclick.middle.stop.prevent="emit('open-file', false)"
-      >
-        <ExternalLink
-          :size="iconSize"
-          :stroke-width="2"
-        />
-      </button>
-
-      <button
-        v-if="badge.canDeleteFile"
-        type="button"
-        class="atlas-static-file-action atlas-static-file-action-danger"
-        :disabled="badge.isBusy || badge.isDeleting || badge.isRatingSaving"
-        aria-label="Delete downloaded file from Atlas"
-        title="Delete downloaded file from Atlas"
-        @click.stop.prevent="$emit('delete')"
-      >
-        <LoaderCircle
-          v-if="badge.isDeleting"
-          class="atlas-static-spinner"
-          :size="iconSize"
-          :stroke-width="2"
-        />
-        <Trash2
-          v-else
-          :size="iconSize"
-          :stroke-width="2"
-        />
-      </button>
     </div>
 
     <div v-if="badge.progressLabel" class="atlas-static-progress">
@@ -301,13 +260,6 @@ function handleBadgeShortcut(event) {
         {{ badge.progressLabel }}
       </div>
     </div>
-    <p
-      v-if="badge.fileActionError"
-      class="atlas-static-close-error"
-      role="alert"
-    >
-      {{ badge.fileActionError }}
-    </p>
     <p
       v-if="badge.failureMessage"
       class="atlas-static-close-error"
