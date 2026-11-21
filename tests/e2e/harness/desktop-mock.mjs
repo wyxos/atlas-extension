@@ -82,7 +82,7 @@ export function normalizeCapture(metadata = {}) {
 }
 
 export async function startDesktopMock({ runtimeId = randomBytes(12).toString('hex'), downloadsDir, autoApprovePairing = true,
-  downloadDelayMs = 150 } = {}) {
+  downloadDelayMs = 150, resolveBrowserPage } = {}) {
   const events = new EventEmitter();
   const sockets = new Set();
   const tickets = new Map();
@@ -172,8 +172,11 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
         return ok(200, { revision: ++policyRevision, mode, site_domain: site });
       }
       if (request.method === 'POST' && apiPath === '/v1/browser/resolve') {
-        return ok(200, { pages: (body?.pages ?? []).map(({ url: pageUrl }) => ({ url: pageUrl, canonicalPage: pageUrl,
-          provider: null, identity: null, gallery: null })) });
+        const pages = await Promise.all((body?.pages ?? []).map(async page => ({
+          url: page.url, canonicalPage: page.url, provider: null, identity: null, gallery: null,
+          ...await resolveBrowserPage?.(page),
+        })));
+        return ok(200, { pages });
       }
       if (request.method === 'POST' && apiPath === '/v1/assets/status') {
         const assets = {};

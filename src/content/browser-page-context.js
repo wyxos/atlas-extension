@@ -39,7 +39,16 @@ export function createBrowserPageContext({ resolve = resolveBrowserPagesViaBackg
     })();
     return pending;
   }
-  return { get, invalidate, refresh, token: () => epoch };
+
+  async function waitForImagePolicy({ url, documentContext }) {
+    await refresh({ url, documentContext });
+    // A navigation or provider update can supersede the original lookup
+    // while the click waits. Follow the lookup already running for this page.
+    if (documentContext?.location?.href === url && pending !== null) await pending;
+    return observed !== null && pending === null;
+  }
+
+  return { get, invalidate, refresh, token: () => epoch, waitForImagePolicy };
 }
 
 function containsControl(value) {

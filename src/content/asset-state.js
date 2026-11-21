@@ -1,8 +1,13 @@
-export function stateForSyncedAsset(previousAsset, nextAsset, currentState) {
+import { areResponsiveImageVariants } from './assets.js';
+
+export function stateForSyncedAsset(previousAsset, nextAsset, currentState, element) {
   if (!previousAsset || previousAsset.source === nextAsset.source) {
     return currentState ?? null;
   }
 
+  if (currentState?.draftRating && areResponsiveImageVariants(element, previousAsset.source, nextAsset.source)) {
+    return { draftRating: currentState.draftRating };
+  }
   return null;
 }
 

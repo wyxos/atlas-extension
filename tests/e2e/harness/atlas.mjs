@@ -19,6 +19,7 @@ export function e2eSettings(env = process.env) {
     artifactDir,
     desktopUrl: env.ATLAS_E2E_DESKTOP_URL || null,
     desktopRuntimeId: env.ATLAS_E2E_DESKTOP_RUNTIME_ID || null,
+    executablePath: env.ATLAS_E2E_BROWSER_EXECUTABLE || undefined,
     headless: env.ATLAS_E2E_HEADED !== '1',
     slowMo: Number(env.ATLAS_E2E_SLOWMO ?? (artifactDir ? 60 : 0)),
     visual: env.ATLAS_E2E_VISUAL === '1' || Boolean(artifactDir),
@@ -31,7 +32,7 @@ export function e2eSettings(env = process.env) {
 // target (the local mock by default, or a real Desktop dev instance behind a
 // recording proxy) and the fixture server. Everything lives in one disposable
 // directory that is removed on close.
-export async function launchAtlas({ name = 'atlas-e2e', settings = e2eSettings(), viewport = { width: 1280, height: 800 } } = {}) {
+export async function launchAtlas({ name = 'atlas-e2e', settings = e2eSettings(), viewport = { width: 1280, height: 800 }, desktopMockOptions } = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'atlas-e2e-'));
   const cleanups = [];
   const close = async () => {
@@ -41,7 +42,7 @@ export async function launchAtlas({ name = 'atlas-e2e', settings = e2eSettings()
   try {
     const desktop = settings.desktopUrl
       ? await startRecordingProxy({ upstream: settings.desktopUrl, runtimeId: requireRuntimeId(settings.desktopRuntimeId) })
-      : Object.assign(await startDesktopMock({ downloadsDir: path.join(root, 'desktop-downloads') }), { kind: 'mock' });
+      : Object.assign(await startDesktopMock({ ...desktopMockOptions, downloadsDir: path.join(root, 'desktop-downloads') }), { kind: 'mock' });
     cleanups.push(() => desktop.close());
     const fixtures = await startFixtureServer();
     cleanups.push(() => fixtures.close());
@@ -54,7 +55,8 @@ export async function launchAtlas({ name = 'atlas-e2e', settings = e2eSettings()
     const videoDir = settings.artifactDir ? path.join(settings.artifactDir, 'video', name) : null;
     const browserDownloads = path.join(root, 'browser-downloads');
     const context = await chromium.launchPersistentContext(path.join(root, 'profile'), {
-      channel: 'chromium',
+      channel: settings.executablePath ? undefined : 'chromium',
+      executablePath: settings.executablePath,
       headless: settings.headless,
       slowMo: settings.slowMo,
       viewport,

@@ -62,6 +62,30 @@ export function getAssetSource(element, options = {}) {
   return getAssetTarget(element, options)?.source ?? null;
 }
 
+export async function refreshReactionImage(element, syncAsset) {
+  if (getAssetType(element) !== 'image') return true;
+  const documentContext = element.ownerDocument;
+  const url = documentContext.location.href;
+  const declared = normalizeDeclaredSource(element);
+  const srcsets = getResponsiveSourceElements(element).map(getRawSrcset);
+  if (srcsets.some(Boolean) && !hasExplicitSourceProfile(assetSourcePreferences, documentContext.location.hostname)) {
+    // Desktop can still be resolving the policy after a lightbox opens. The
+    // scanner's temporary src fallback is not a committed download choice.
+    const ready = await browserPageContext.waitForImagePolicy({ url, documentContext });
+    if (!ready || documentContext.location.href !== url || normalizeDeclaredSource(element) !== declared
+      || JSON.stringify(getResponsiveSourceElements(element).map(getRawSrcset)) !== JSON.stringify(srcsets)) {
+      return false;
+    }
+  }
+  return element.isConnected && syncAsset(element);
+}
+
+export function areResponsiveImageVariants(element, firstSource, secondSource) {
+  if (getAssetType(element) !== 'image') return false;
+  const sources = [normalizeDeclaredSource(element), ...getResponsiveCandidates(element).map(candidate => candidate.source)];
+  return sources.includes(firstSource) && sources.includes(secondSource);
+}
+
 export function getAssetTarget(element, options = {}) {
   const tagName = String(element?.tagName ?? '').toUpperCase();
 
@@ -195,7 +219,7 @@ function normalizeDeclaredSource(element) {
 
 function shouldUseHighestSrcsetCandidate(element, options) {
   const site = options?.siteDomain ?? element?.ownerDocument?.location?.hostname ?? globalThis.location?.hostname;
-  const explicit = (options?.assetSourcePreferences ?? assetSourcePreferences).profiles.some(profile => profile.domain === String(site ?? '').replace(/^www\./, ''));
+  const explicit = hasExplicitSourceProfile(options?.assetSourcePreferences ?? assetSourcePreferences, site);
   const pluginPreference = explicit ? undefined : browserPageContext.get(element?.ownerDocument?.location?.href ?? globalThis.location?.href)?.imageSource;
   const sourcePreference = options?.imageSourcePreference ?? pluginPreference
     ?? resolveAssetImageSourcePreference(
@@ -204,6 +228,11 @@ function shouldUseHighestSrcsetCandidate(element, options) {
     );
 
   return sourcePreference === imageSourcePreferenceValues.highestSrcset;
+}
+
+function hasExplicitSourceProfile(preferences, site) {
+  const domain = String(site ?? '').replace(/^www\./, '');
+  return preferences.profiles.some(profile => profile.domain === domain);
 }
 
 function describeAssetTarget(element, target) {
@@ -322,7 +351,7 @@ function canUseElementResolutionForTarget(element, target) {
 }
 
 function getShadowHostAssetTarget(element) {
-  for (const host of getShadowHosts(element)) {
+  for (let host = element?.getRootNode?.()?.host; host; host = host.getRootNode?.()?.host) {
     const source = normalizeDeclaredSource(host)
       ?? normalizeSource(host?.currentSrc, host)
       ?? normalizeSource(host?.querySelector?.('source[src]')?.src, host);
@@ -338,32 +367,16 @@ function getShadowHostAssetTarget(element) {
   return null;
 }
 
-function getShadowHosts(element) {
-  const hosts = [];
-  let root = element?.getRootNode?.();
-
-  while (root?.host) {
-    hosts.push(root.host);
-    root = root.host.getRootNode?.();
-  }
-
-  return hosts;
-}
-
 function getHighestSrcsetCandidate(element) {
-  const candidates = getResponsiveSourceElements(element)
-    .flatMap((sourceElement) => parseSrcsetCandidates(
-      getRawSrcset(sourceElement),
-      element,
-    ));
-
-  if (candidates.length === 0) {
-    return null;
-  }
-
+  const candidates = getResponsiveCandidates(element);
   candidates.sort((left, right) => right.score - left.score);
 
-  return candidates[0];
+  return candidates[0] ?? null;
+}
+
+function getResponsiveCandidates(element) {
+  return getResponsiveSourceElements(element)
+    .flatMap(sourceElement => parseSrcsetCandidates(getRawSrcset(sourceElement), element));
 }
 
 function getResponsiveSourceElements(element) {

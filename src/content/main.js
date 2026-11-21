@@ -2,7 +2,7 @@ import { browserPageContext } from './browser-page-context.js';
 import { createBrowserActions } from './browser-actions.js';
 import { mergeReferrerCounts } from './referrer-counts.js';
 import { matchesReactionFile, submitReaction } from './provider-reaction.js';
-import { describeAssetElement, getCurrentAssetSourcePreferences, initializeAssetSourcePreferences } from './assets.js';
+import { describeAssetElement, getCurrentAssetSourcePreferences, initializeAssetSourcePreferences, refreshReactionImage } from './assets.js';
 import { createBatchProviderState } from './batch-provider-state.js';
 import { deleteAtlasFileViaBackground, fetchAssetStatusesViaBackground, fetchOpenReferrerCountsViaBackground, openAtlasFileViaBackground, openReferrerInTabViaBackground, rateAtlasFileViaBackground, updateBatchProviderPreferenceViaBackground, updateCloseTabModeViaBackground, updateWidgetPlacementViaBackground } from './background-api.js';
 import { decorateAssetWithMatchIdentity as decorateAssetWithMatchIdentityForRuntime, decorateReferrerWithMatchIdentity, statusMatchItemForAsset } from './asset-match-runtime.js';
@@ -82,7 +82,7 @@ const referrerBadges = createReferrerBadgeManager({
     variant: 'referrer',
     viewportPadding,
   }),
-  queueStatusCheck: queueReferrerStatusCheck,
+  queueStatusCheck: (url, options) => statusChecks.queueReferrerStatusCheck(url, options),
   removeDirectBadge: removeBadge,
   removeBadgeHost: (id) => badgeHosts.remove(id),
   removeOverlayBadge: (id) => overlayController?.removeBadge(id),
@@ -201,7 +201,7 @@ function syncAsset(element) {
   referrerBadges.remove(element);
   const visibleRect = getVisibleRect(element);
   const id = getAssetId(element);
-  const nextState = stateForSyncedAsset(assetsById.get(id), asset, badgeStatesById.get(id));
+  const nextState = stateForSyncedAsset(assetsById.get(id), asset, badgeStatesById.get(id), element);
   const batchContext = resolveAssetBatchContext({
     asset,
     documentContext: document,
@@ -285,7 +285,6 @@ function clearAtlasAssetStateBySource(source) {
     }
   }
 }
-function queueReferrerStatusCheck(referrerUrl, options) { statusChecks.queueReferrerStatusCheck(referrerUrl, options); }
 function decorateAssetWithMatchIdentity(asset, options = {}) {
   return decorateAssetWithMatchIdentityForRuntime({
     asset, pageUrl: window.location.href, preferences: getCurrentAssetSourcePreferences(), referrerUrl: options.referrerUrl ?? asset.referrerUrl, siteDomain: window.location.hostname,
@@ -299,6 +298,7 @@ function handleBadgeReaction(event) {
   return galleryRuntime.react(() => performBadgeReaction(event));
 }
 async function performBadgeReaction(event) {
+  if (!await refreshReactionImage(elementsById.get(event.id), syncAsset)) return showOperationError('The image changed. Try the reaction again.');
   const asset = assetsById.get(event.id);
   const currentState = badgeStatesById.get(event.id) ?? {};
   if (asset === undefined || currentState.isBusy || currentState.isDeleting || currentState.isRatingSaving) {
