@@ -24,7 +24,7 @@ export function createGalleryReactionRuntime({ getOverlay, updateBadgeState, app
       });
       try {
         const result = await closeAfterReaction(payload, collection.reactionType);
-        if (result?.closeResult?.closed === false) overlay.showError('The gallery was queued, but Chrome could not close the tab.');
+        if (result?.closeResult?.error) overlay.showError('The gallery was queued, but Chrome could not close the tab.');
       } catch (error) { overlay.showError(safePostReactionError(error)); }
     } catch (error) {
       if (error?.code !== 'BATCH_CANCELLED') {

@@ -376,11 +376,10 @@ async function performBadgeReaction(event) {
       loadModeForSiteDomain: closeTabMode.loadModeForReaction,
       locationContext: window.location, reactionType: event.type,
     });
-    if (closeIntent?.closeResult?.closed === false) {
+    const closeTabError = closeIntent?.closeResult?.error;
+    if (closeTabError) {
       showOperationError('The reaction was saved, but Chrome could not close the tab.');
-      updateBadgeState(event.id, {
-        closeTabError: closeIntent.closeResult.error ?? 'Chrome could not close this tab.',
-      });
+      updateBadgeState(event.id, { closeTabError });
     }
   } catch (error) {
     showOperationError(safePostReactionError(error));

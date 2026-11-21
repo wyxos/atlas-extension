@@ -1,6 +1,54 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createCloseTabIntentManager } from '../src/background/close-tab-intents.js';
+import { armCloseTabForReaction } from '../src/content/close-tab-reactions.js';
 import { createGalleryReactionRuntime } from '../src/content/gallery-reaction-runtime.js';
+import { closeTabModes } from '../src/shared/close-tab-preferences.js';
+
+test('On complete waits for the gallery downloads without showing a close error', async () => {
+  const assetUrls = ['https://fixture.test/image-one.jpg', 'https://fixture.test/image-two.jpg'];
+  const closedTabs = [];
+  const errors = [];
+  const manager = createCloseTabIntentManager({
+    tabsApi: { remove(tabId, callback) { closedTabs.push(tabId); callback(); } },
+  });
+  const runtime = createGalleryReactionRuntime({
+    getOverlay: () => ({ showError: message => errors.push(message) }),
+    updateBadgeState() {},
+    closeAfterReaction: payload => armCloseTabForReaction(payload, {
+      loadModeForSiteDomain: async () => closeTabModes.onComplete,
+      locationContext: new URL('https://fixture.test/gallery'),
+      sendIntent: intent => manager.armCloseIntent({ ...intent, tabId: 42 }),
+    }),
+  }, {
+    createOperation: () => ({
+      run: async () => ({ items: assetUrls.map(asset_url => ({ asset_url, download: { status: 'queued' } })) }),
+    }),
+  });
+
+  await runtime.react(() => runtime.start({ id: 'synthetic', event: { type: 'like' } }));
+  assert.deepEqual(errors, []);
+  assert.deepEqual(closedTabs, []);
+
+  manager.handleDownloadEvent({ assetUrl: assetUrls[0], download: { status: 'completed' } });
+  assert.deepEqual(closedTabs, []);
+  manager.handleDownloadEvent({ assetUrl: assetUrls[1], download: { status: 'completed' } });
+  assert.deepEqual(closedTabs, [42]);
+});
+
+test('a gallery still reports a Chrome close failure when Chrome returns an error', async () => {
+  const errors = [];
+  const runtime = createGalleryReactionRuntime({
+    getOverlay: () => ({ showError: message => errors.push(message) }),
+    updateBadgeState() {},
+    closeAfterReaction: async () => ({ closeResult: { closed: false, error: 'Tabs cannot be edited right now.' } }),
+  }, {
+    createOperation: () => ({ run: async () => ({ items: [] }) }),
+  });
+
+  await runtime.react(() => runtime.start({ id: 'synthetic', event: { type: 'like' } }));
+  assert.deepEqual(errors, ['The gallery was queued, but Chrome could not close the tab.']);
+});
 
 function fixture() {
   const errors = [];
