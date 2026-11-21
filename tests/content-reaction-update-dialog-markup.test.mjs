@@ -31,7 +31,7 @@ test('content dialogs use the extension-owned dialog instead of the shared Reka 
 });
 
 test('extension dialog owns modal semantics inside the extension shadow root', () => {
-  assert.match(extensionDialogSource, /role="alertdialog"/);
+  assert.match(extensionDialogSource, /:role="settings \? 'dialog' : 'alertdialog'"/);
   assert.match(extensionDialogSource, /aria-modal="true"/);
   assert.match(extensionDialogSource, /data-slot="alert-dialog-overlay"/);
   assert.match(extensionDialogSource, /data-slot="alert-dialog-content"/);
