@@ -393,7 +393,7 @@ test('harmless header differences hand off only sending-frame headers and select
       done(details.partitionKey ? [{ name: 'session', value: 'synthetic', domain: 'site.test', path: '/', partitionKey }] : []);
     },
   } };
-  const context = await collectReactionRuntimeContext({ asset: { source, topPageUrl: source }, reactionType: 'like' }, {
+  const context = await collectReactionRuntimeContext({ asset: { source }, reactionType: 'like' }, {
     chromeApi, tabId: 2, frameId: 7, documentId: 'selected', requireTab: true, requestCapture, now: () => 1000,
   });
   assert.deepEqual(context.browser_session.request_headers, [{ url: source, headers: [

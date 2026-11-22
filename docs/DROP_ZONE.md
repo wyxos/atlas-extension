@@ -45,10 +45,8 @@ convention the badges use for media without a source (`src/content/assets.js`
   `og:url`, then `location.href` (`canonicalPageUrl`). A declared URL is only
   used on the same site (same host ignoring `www.`, or a subdomain), so a page
   cannot redirect the save to another origin.
-- `referrer_url`: `location.href` of the document that holds the player.
-  Inside an iframe embed (content scripts run in all frames) that is the
-  embed page, and the service worker adds the tab URL as `top_page_url` for
-  video assets (`src/background/reaction-page-context.js`).
+- `referrer_url`: `location.href` of the main page. Automatic and manual
+  scans look for assets on the main page only.
 - A text-less overlay in the top page above a player iframe (`allowfullscreen`
   or `allow` with autoplay/fullscreen/encrypted-media) saves the iframe `src`
   as both `asset_url` and `referrer_url`, plus `embed_url`.
@@ -57,8 +55,7 @@ convention the badges use for media without a source (`src/content/assets.js`
   video · Streamed video · Atlas saves it from <host> via yt-dlp"; the picker
   flow is unchanged and the pending toast reads "Saving the page video via Atlas…".
 - Desktop: `asset_type: "video"` selects yt-dlp, which starts at
-  `top_page_url` → `referrer_url` → `asset_url` (see the mapping below), so
-  the real page (or the embed after the top page fails) is what yt-dlp resolves.
+  `referrer_url` when present and uses `asset_url` otherwise.
 
 Streamed **audio** has no page-level path in Desktop (only `video` reaches
 yt-dlp), so it still shows "Can't save this audio" and sends nothing; media
@@ -99,7 +96,7 @@ shows Love / Like / Blacklist / Funny using the same Lucide icons
   `referrer_url` is the page URL and `source` its host, as for badge reactions.
 - Desktop compatibility: `AssetMetadata` does not deny unknown fields, so every
   Desktop build accepts these requests. Released builds persist only
-  `asset_type`, `top_page_url`, `resolution`, `width`, `height` and `page_url`
+  `asset_type`, `resolution`, `width`, `height` and `page_url`
   (from `referrer_url`). With atlas-desktop `feat/extension-drop-metadata`
   (https://github.com/wyxos/atlas-desktop/pull/1, see its
   `docs/EXTENSION_DOWNLOAD_METADATA.md`)
@@ -119,7 +116,7 @@ badges already send `image`, `video` and `audio` (`src/content/assets.js`
 | --- | --- | --- |
 | image | `image` | direct download |
 | video file URL (`.mp4`, `.webm`, `.mov`, `.m4v`) | `video` | native download: `source_type` checks `is_direct_video_url` first (`src-tauri/src/downloads/model.rs`) |
-| other video (element, stream fallback, embed, `.m3u8`/`.mpd`/…) | `video` | `source_type` = `yt-dlp`. The transfer URL is `top_page_url` (frames only) → `referrer_url` → `asset_url` (`downloads/engine.rs`); on extraction failure `engine/ytdlp.rs` retries the frame page (`iframe_fallback_url`) and then `asset_url` natively (`replacements.rs` `native_fallback_url`, skipped for `stream_fallback` saves with the Desktop PR below) |
+| other video (element, stream fallback, embed, `.m3u8`/`.mpd`/…) | `video` | `source_type` = `yt-dlp`. The transfer starts at `referrer_url` when present and uses `asset_url` otherwise. On supported extraction failures, Desktop can try a matched network source or a direct media URL. |
 | audio (element or link) | `audio` | direct download (no special handling) |
 | file link | `file` | direct download |
 | page link | `link` | direct download of the URL |

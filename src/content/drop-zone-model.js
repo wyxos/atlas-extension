@@ -224,7 +224,7 @@ function describeMedia(media, { documentContext, elementUrl, locationContext, pa
 // Streamed playback (MSE blob:, MediaStream) has no fetchable media URL.
 // Like the badges' media page fallback (assets.js getAssetTarget), the page is
 // saved as a `video`: Desktop routes video assets to yt-dlp and downloads
-// top_page_url → referrer_url → asset_url (atlas-desktop
+// referrer_url → asset_url (atlas-desktop
 // src-tauri/src/downloads/engine.rs, downloads/model.rs source_type).
 function describeStreamFallback(media, pageUrl, { elementUrl, label, page }) {
   return item('video', label ?? `Page video · ${hostOf(pageUrl)}`, {
@@ -242,7 +242,7 @@ function describeStreamFallback(media, pageUrl, { elementUrl, label, page }) {
 
 // A text-less overlay above a cross-origin player iframe: the embed page is
 // what yt-dlp can resolve, so it is both the asset and the referrer (Desktop
-// starts yt-dlp at referrer_url when no top_page_url is set).
+// starts yt-dlp at referrer_url).
 function describeEmbed(frame, { elementUrl, page }) {
   const embedUrl = httpUrl(frame.src || frame.getAttribute('src'));
   return {

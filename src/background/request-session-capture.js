@@ -127,21 +127,18 @@ export function createRequestSessionCapture({ now = () => Date.now(), maxTabs = 
   function snapshot(tabId, urls, scope = {}) {
     const requests = tabs.get(tabId);
     const roots = new Set(urls.map(normalizeSessionUrl).filter(Boolean));
-    const topPage = normalizeSessionUrl(scope.topPageUrl);
     const sameDocument = entry => entry.frameId === (scope.frameId ?? 0)
       && (scope.documentId === undefined || entry.documentId === scope.documentId);
     const entries = [...requests?.values() ?? []].filter(entry =>
-      (sameDocument(entry) && (roots.has(entry.url)
-        || (['media', 'xmlhttprequest'].includes(entry.type) && now() - entry.capturedAt <= maxAgeMs)))
-      || (topPage && entry.url === topPage && entry.frameId === 0));
+      sameDocument(entry) && (roots.has(entry.url)
+        || (['media', 'xmlhttprequest'].includes(entry.type) && now() - entry.capturedAt <= maxAgeMs)));
     // Keep selected roots first. Cross-origin manifests/fragments/API requests
     // belong to the sending document, and retain exact URL scopes; credentials
     // never become host-wide or leak into another frame's session.
     entries.sort((a, b) => Number(roots.has(b.url)) - Number(roots.has(a.url)));
     const byUrl = new Map();
     for (const entry of entries) {
-      // Validate every candidate before deduplication so choosing the sending
-      // document cannot hide an invalid or expired top-page observation.
+      // Validate every candidate before deduplication.
       if (entry.invalid || entry.headers.length > 64 || JSON.stringify(entry.headers).length > 32768) throw createDesktopContractError('BROWSER_SESSION_HEADERS_INVALID',
         'The browser authentication headers exceed supported limits. Refresh the page and retry.', true);
       // A bounded freshness check is required for short-lived bearer tokens.
@@ -152,14 +149,12 @@ export function createRequestSessionCapture({ now = () => Date.now(), maxTabs = 
       if (previous && credentialHeaderKey(previous.headers) !== credentialHeaderKey(entry.headers)) {
         const authorizationKey = headers => credentialHeaderKey(headers.filter(header => header.name === 'authorization'));
         throw createDesktopContractError('BROWSER_SESSION_AMBIGUOUS',
-          'The selected page and frame use different credentials for the same request. Send the media from its own page.', true, {
+          'The captured requests use different credentials for the same URL. Refresh the page and retry.', true, {
             reason: authorizationKey(previous.headers) !== authorizationKey(entry.headers)
               ? 'HEADER_AUTHORIZATION_CONFLICT' : 'HEADER_CUSTOM_CONFLICT',
           });
       }
-      // Keep one complete sending-document record, including its contextual
-      // headers. Never borrow or merge credentials from the top-page fallback.
-      if (!previous || sameDocument(entry) || !sameDocument(previous)) byUrl.set(entry.url, entry);
+      byUrl.set(entry.url, entry);
     }
     const result = [...byUrl.values()].flatMap(entry => {
       return [{ url: entry.url, headers: entry.headers.map(header => ({ ...header })) }];

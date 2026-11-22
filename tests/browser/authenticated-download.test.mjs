@@ -51,6 +51,15 @@ test('browser handoff preserves HttpOnly cookies and actual fetch/XHR bearer hea
       await fetch(`http://localhost:${port}/media/fragment.ts`, { headers: { 'X-Media-Token': 'fragment-token' } });
     }, fixture.port);
     const source = `${fixture.origin}/media/full-3.svg`;
+    await page.evaluate(origin => {
+      const frame = document.createElement('iframe');
+      frame.id = 'auth-frame';
+      frame.src = `${origin}/pages/auth?frame=embedded`;
+      frame.width = '800';
+      frame.height = '500';
+      document.body.append(frame);
+    }, fixture.origin);
+    const embeddedPage = page.frameLocator('#auth-frame');
     for (const mode of ['fetch', 'xhr']) {
       await page.evaluate(mode => mode === 'fetch'
         ? fetch('/media/full-3.svg', { headers: { Authorization: 'Bearer fetch-token', 'X-Media-Token': 'synthetic-token' } })
@@ -61,6 +70,8 @@ test('browser handoff preserves HttpOnly cookies and actual fetch/XHR bearer hea
           request.setRequestHeader('X-Media-Token', 'synthetic-token');
           request.onload = () => resolve(); request.onerror = reject; request.send();
         }), mode);
+      await embeddedPage.locator('body').evaluate(() =>
+        fetch('/media/full-3.svg', { headers: { Authorization: 'Bearer embedded-frame' } }));
       console.log(`auth fixture: ${mode} request accepted`);
       const received = fixture.nextReaction();
       await page.locator('[data-atlas-asset-badge="true"]').getByRole('button', { name: mode === 'fetch' ? 'Like' : 'Favorite', exact: true }).click();
@@ -100,22 +111,6 @@ test('browser handoff preserves HttpOnly cookies and actual fetch/XHR bearer hea
           observer.observe(button, { attributes: true, attributeFilter: ['aria-pressed', 'disabled'] }); inspect();
         }));
     }
-    await page.evaluate(origin => {
-      for (const name of ['a', 'b']) {
-        const frame = document.createElement('iframe'); frame.id = `auth-frame-${name}`;
-        frame.src = `${origin}/pages/auth?frame=${name}`; frame.width = '800'; frame.height = '500';
-        document.body.append(frame);
-      }
-    }, fixture.origin);
-    const a = page.frameLocator('#auth-frame-a'), b = page.frameLocator('#auth-frame-b');
-    await a.locator('[data-atlas-asset-badge="true"]').waitFor();
-    await b.locator('[data-atlas-asset-badge="true"]').waitFor();
-    await a.locator('body').evaluate(() => fetch('/media/full-3.svg', { headers: { Authorization: 'Bearer frame-a' } }));
-    await b.locator('body').evaluate(() => fetch('/media/full-3.svg', { headers: { Authorization: 'Bearer frame-b' } }));
-    const frameReaction = fixture.nextReaction();
-    await a.getByRole('button', { name: 'Like', exact: true }).click();
-    const [frameBody] = await frameReaction;
-    const frameHeaders = frameBody.browser_session.request_headers.find(scope => scope.url === source).headers;
-    assert.equal(frameHeaders.find(header => header.name === 'authorization').value, 'Bearer frame-a');
+    assert.equal(await embeddedPage.locator('#atlas-extension-asset-overlay').count(), 0);
     assert.deepEqual(fixture.unexpected, []);
   });

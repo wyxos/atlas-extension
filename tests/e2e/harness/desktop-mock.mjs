@@ -24,7 +24,7 @@ import { renderMockLog } from './mock-log-page.mjs';
 //   src-tauri/src/extension_api/events.rs            tickets (201) and websocket_url, "ready" frame
 //   src-tauri/src/extension_bridge.rs                ExtensionEvent { sequence, type, occurred_at, data }
 //   src-tauri/src/downloads/model.rs (source_type)   direct .mp4/.webm/.mov/.m4v URL -> "direct"; video/iframe asset_type -> "yt-dlp"
-//   src-tauri/src/downloads/engine.rs + engine/ytdlp.rs  yt-dlp transfer URL: top_page_url -> referrer_url -> url
+//   src-tauri/src/downloads/engine.rs + engine/ytdlp.rs  yt-dlp transfer URL: referrer_url -> url
 // Native-only behavior (approval dialogs, MariaDB persistence, provider
 // plugins, VPN routing, managed storage swaps) is not modeled.
 
@@ -41,7 +41,7 @@ const ratings = new Set(['sfw', 'sketchy', 'nsfw']);
 const downloadActions = new Set(['queue', 'skip', 'force']);
 // AssetMetadata in extension_assets.rs has no deny_unknown_fields: unknown
 // keys are accepted and dropped. The mock records both views.
-const persistedMetadataFields = ['asset_type', 'top_page_url', 'resolution', 'width', 'height'];
+const persistedMetadataFields = ['asset_type', 'resolution', 'width', 'height'];
 // atlas-desktop feat/extension-drop-metadata: src-tauri/src/extension_assets/capture.rs
 // normalizes drop-zone capture details into the file_browser_captures sidecar;
 // file_persistence.rs adds listing_metadata.extension.stream_fallback.
@@ -257,7 +257,6 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
     if (!body || typeof body.asset_url !== 'string' || typeof body.type !== 'string') return 'The reaction request is invalid.';
     if (!httpUrl(body.asset_url)) return 'Asset URL must use HTTP or HTTPS.';
     if (body.referrer_url != null && !httpUrl(body.referrer_url)) return 'Referrer URL must use HTTP or HTTPS.';
-    if (body.metadata?.top_page_url != null && !httpUrl(body.metadata.top_page_url)) return 'Top-level page URL is invalid.';
     if (!reactionTypes.has(body.type)) return 'The reaction type is not supported.';
     if (body.content_rating !== undefined && !ratings.has(body.content_rating)) return 'The content rating is invalid.';
     if (!downloadActions.has(body.download_action ?? 'queue')) return 'The download action is not supported.';
@@ -334,8 +333,7 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
     const assetType = String(metadata.asset_type ?? '').toLowerCase();
     const directVideo = /\.(mp4|webm|mov|m4v)$/i.test(new URL(file.url).pathname);
     const sourceType = !directVideo && ['video', 'iframe'].includes(assetType) ? 'yt-dlp' : 'direct';
-    const topPage = assetType === 'video' ? httpPage(metadata.top_page_url) : null;
-    return { source_type: sourceType, url: sourceType === 'yt-dlp' ? topPage ?? file.referrer_url ?? file.url : file.url };
+    return { source_type: sourceType, url: sourceType === 'yt-dlp' ? file.referrer_url ?? file.url : file.url };
   }
 
   async function simulateDownload(file, body) {
@@ -473,14 +471,4 @@ function extensionFor(contentType, url) {
 
 function delay(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
-}
-
-function httpPage(value) {
-  if (typeof value !== 'string') return null;
-  try {
-    const url = new URL(value.trim());
-    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? value.trim() : null;
-  } catch {
-    return null;
-  }
 }

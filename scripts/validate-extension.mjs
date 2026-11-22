@@ -130,8 +130,8 @@ if (manifest !== null) {
   );
   expect(Array.isArray(manifest.content_scripts), 'manifest.json must define content scripts for asset detection');
   expect(manifest.content_scripts?.length === 3, 'manifest.json must define location bridge and badge content scripts');
-  expect(manifest.content_scripts?.every((script) => script.all_frames === true
-    && script.match_origin_as_fallback === true), 'content scripts must reach embedded and origin-related frames');
+  expect(manifest.content_scripts?.every((script) => !script.all_frames
+    && !script.match_origin_as_fallback), 'content scripts must run only on the main page');
   expect(JSON.stringify(manifest.content_scripts?.[0]?.js) === JSON.stringify(['assets/session-relay.js'])
     && manifest.content_scripts?.[0]?.run_at === 'document_start'
     && manifest.content_scripts?.[0]?.world !== 'MAIN', 'session relay must run in the isolated world before page requests');

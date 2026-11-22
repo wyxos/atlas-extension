@@ -205,7 +205,6 @@ function buildAssetMetadata(asset) {
   return Object.fromEntries(
     Object.entries({
       asset_type: asset.type,
-      top_page_url: asset.topPageUrl,
       network_media_kind: asset.networkMediaKind,
       resolution: asset.resolution,
       ...(validDimensions ? { width, height } : {}),

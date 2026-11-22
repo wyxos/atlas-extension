@@ -17,7 +17,6 @@ export async function collectReactionRuntimeContext(message, options = {}) {
   const urls = reactionCookieUrls(message);
   const requestHeaders = options.requestCapture?.snapshot(options.tabId, urls, {
     frameId: options.frameId ?? 0, documentId: options.documentId,
-    topPageUrl: message?.asset?.topPageUrl ?? message?.items?.[0]?.asset?.topPageUrl,
   }) ?? [];
   const cookies = await collectCookiesForUrls([...urls, ...requestHeaders.map(record => record.url)], { ...options, scope });
 
@@ -147,14 +146,12 @@ function reactionCookieUrls(message) {
     return (message.items ?? []).flatMap((item) => [
       item?.asset?.source,
       item?.referrerUrl,
-      item?.asset?.topPageUrl,
     ]);
   }
 
   return [
     message?.asset?.source,
     message?.referrerUrl,
-    message?.asset?.topPageUrl,
   ];
 }
 

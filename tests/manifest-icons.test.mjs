@@ -47,28 +47,23 @@ test('declares scripting permission for post-reload loaded-tab prompts', () => {
   ]);
 });
 
-test('loads a main-world location bridge before the isolated content script', () => {
+test('loads content scripts only on the main page', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
 
   assert.deepEqual(manifest.content_scripts, [
     {
       matches: ['<all_urls>'], js: ['assets/session-relay.js'], run_at: 'document_start',
-      all_frames: true, match_origin_as_fallback: true,
     },
     {
       matches: ['<all_urls>'],
       js: ['assets/location-bridge.js'],
       run_at: 'document_start',
-      all_frames: true,
-      match_origin_as_fallback: true,
       world: 'MAIN',
     },
     {
       matches: ['<all_urls>'],
       js: ['assets/content.js'],
       run_at: 'document_idle',
-      all_frames: true,
-      match_origin_as_fallback: true,
     },
   ]);
 });

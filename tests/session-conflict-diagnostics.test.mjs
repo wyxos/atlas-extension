@@ -31,14 +31,14 @@ async function cookieConflict(change) {
 
 function headerConflict(name, value) {
   const capture = createRequestSessionCapture({ now: () => 1000 });
-  for (const [frameId, documentId, headerValue] of [[0, 'top', 'synthetic-header-secret'], [7, 'selected', value]]) {
-    const requestId = String(frameId);
+  for (const [frameId, documentId, headerValue] of [[0, 'top', 'synthetic-header-secret'], [0, 'previous', value]]) {
+    const requestId = documentId;
     capture.observe({ tabId: 2, frameId, documentId, requestId, method: 'GET', url: source,
       requestHeaders: headerValue === undefined ? [] : [{ name, value: headerValue }] });
     capture.complete({ requestId, statusCode: 200 });
   }
   try {
-    capture.snapshot(2, [source], { frameId: 7, documentId: 'selected', topPageUrl: source });
+    capture.snapshot(2, [source], { frameId: 0 });
     assert.fail('synthetic conflict must fail');
   } catch (error) { return error; }
 }

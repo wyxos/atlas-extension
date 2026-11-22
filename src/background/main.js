@@ -26,7 +26,6 @@ import {
 } from './tab-counter.js';
 import { collectReactionRuntimeContext } from './reaction-runtime-context.js';
 import { createRequestSessionCapture } from './request-session-capture.js';
-import { withReactionPageContext } from './reaction-page-context.js';
 import { withReactionNetworkSource } from './reaction-network-source.js';
 import { loadAssetSourcePreferences } from '../shared/asset-source-preferences.js';
 import { createLoadNextTabsScheduler } from './load-next-tabs-scheduler.js';
@@ -197,7 +196,7 @@ globalThis.chrome?.runtime?.onMessage?.addListener?.((message, sender, sendRespo
     return false;
   }
   const requestId = reactionMessageTypes.includes(message.type) ? reactionRequestId(message.requestId) : undefined;
-  void handleAtlasApiMessage(withReactionPageContext({ ...message, requestId }, sender), sender?.tab?.id, sender?.frameId ?? 0, sender?.documentId)
+  void handleAtlasApiMessage({ ...message, requestId }, sender?.tab?.id, sender?.frameId ?? 0, sender?.documentId)
     .then((payload) => sendResponse({ ok: true, payload }))
     .catch((error) => {
       if (!error || typeof error !== 'object') error = createDesktopContractError('REACTION_REQUEST_FAILED', 'The reaction request failed.', true);

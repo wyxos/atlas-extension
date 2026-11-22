@@ -185,7 +185,11 @@ test('a MediaSource (blob:) video is saved as the canonical page URL through Des
   assert.deepEqual(atlas.desktop.unexpected, []);
 });
 
-test('an overlay above a player iframe saves the embed page as a video', async () => {
+test('the main page can save an embedded player without scanning inside it', async () => {
+  const player = page.frameLocator('#player-frame');
+  await player.locator('#embed-video').waitFor();
+  assert.equal(await player.locator('#atlas-extension-asset-overlay').count(), 0);
+
   const embed = atlas.fixtures.url('/pages/player.html');
   const downloaded = storedFile(file => file.url === embed);
   const { body } = await dropOnZone(atlas, page, page.locator('#frame-overlay'), { pick: 'love', pause });
