@@ -256,7 +256,7 @@ export async function buildExtension({ channel, destination, root, testRuntime }
   }
 }
 
-export async function runRelease({ argv = [], env = process.env, root = process.cwd() }) {
+export async function runRelease({ argv = [], env = process.env, preparePackage, root = process.cwd() }) {
   const options = parseReleaseArgs(argv);
 
   await runChecked('npm', ['test'], { root });
@@ -289,11 +289,11 @@ export async function runRelease({ argv = [], env = process.env, root = process.
   const distPath = path.join(root, 'dist', `atlas-extension-v${target.version}`);
   await buildExtension({ destination: distPath, root });
   await runChecked('npm', ['test'], { root });
+  await preparePackage?.({ root, version: target.version });
 
   if (target.version !== currentVersion) {
     await commitPendingChanges({ message: `Release v${target.version}`, root });
   }
-
   await createReleaseTag({ root, version: target.version });
 
   const localOutputs = [];
