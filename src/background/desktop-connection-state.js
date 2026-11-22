@@ -22,6 +22,7 @@ export function createDefaultDesktopConnectionState(channel = resolveExtensionCh
     channel,
     clientId: '',
     clientToken: '',
+    connectionLost: false,
     connectionName: defaultDesktopConnectionName,
     eventSequence: 0,
     eventStatus: 'disconnected',
@@ -86,6 +87,7 @@ export async function clearDesktopClientCredentials(storage = getExtensionStorag
   return patchDesktopConnectionState({
     clientId: '',
     clientToken: '',
+    connectionLost: false,
     eventSequence: 0,
     eventStatus: 'disconnected',
     eventConnectedAt: null,
@@ -151,6 +153,7 @@ export function normalizeDesktopConnectionState(value) {
     channel,
     clientId: channelMatchesBuild ? stringValue(value?.clientId) : '',
     clientToken: channelMatchesBuild ? stringValue(value?.clientToken) : '',
+    connectionLost: channelMatchesBuild && value?.connectionLost === true,
     connectionName: stringValue(value?.connectionName) || fallback.connectionName,
     eventSequence: nonNegativeInteger(value?.eventSequence),
     eventStatus: ['connected', 'connecting', 'disconnected', 'error'].includes(value?.eventStatus)

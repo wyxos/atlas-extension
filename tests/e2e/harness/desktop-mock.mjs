@@ -97,6 +97,7 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
   let sequence = 0;
   let nextFileId = 100;
   let origin;
+  let offline = false;
   downloadsDir ??= await fs.mkdtemp(path.join((await import('node:os')).tmpdir(), 'atlas-e2e-downloads-'));
   await fs.mkdir(downloadsDir, { recursive: true });
 
@@ -117,6 +118,7 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
         headers: pickHeaders(request.headers), body };
       if (apiPath !== '/v1/events') log.push(entry);
       events.emit('request', entry);
+      if (offline) return fail(503, 'DESKTOP_OFFLINE', 'Desktop is offline.', true);
 
       if (request.method === 'GET' && apiPath === '/v1/hello') {
         return ok(200, { protocol_version: 1, app: { version: 'mock', channel: 'dev', runtime_id: runtimeId },
@@ -241,7 +243,7 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
   server.on('upgrade', (request, socket, head) => {
     const url = new URL(request.url, origin);
     const ticket = url.searchParams.get('ticket');
-    if (!/^\/(api\/)?v1\/events$/.test(url.pathname) || !tickets.delete(ticket)) {
+    if (offline || !/^\/(api\/)?v1\/events$/.test(url.pathname) || !tickets.delete(ticket)) {
       socket.destroy();
       return;
     }
@@ -412,6 +414,13 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
     snapshot,
     reactions: () => log.filter(entry => entry.path === '/v1/reactions').map(entry => entry.body),
     connected: () => sockets.size ? Promise.resolve() : once(events, 'connected'),
+    setOffline(value) {
+      offline = value;
+      if (offline) {
+        tickets.clear();
+        for (const socket of sockets) socket.terminate();
+      }
+    },
     nextReaction: () => once(events, 'reaction').then(([value]) => value),
     nextDownload: (predicate = () => true) => new Promise(resolve => {
       const listener = file => { if (predicate(file)) { events.off('downloaded', listener); resolve(file); } };

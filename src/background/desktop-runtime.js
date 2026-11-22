@@ -2,6 +2,7 @@ import {
   createDesktopContractError,
   desktopMessageTypes,
   isDesktopPairingRequiredError,
+  isDesktopUnavailableError,
   normalizeDesktopConnectionName,
   serializeDesktopError,
 } from '../shared/desktop-contract.js';
@@ -118,10 +119,8 @@ export function createDesktopRuntime(options = {}) {
         await clearDesktopClientCredentials(storage);
       }
 
-      await patchDesktopConnectionState(desktopErrorState(
-        error,
-        error?.code === 'DESKTOP_OFFLINE' || error?.code === 'DESKTOP_TIMEOUT' ? 'offline' : 'error',
-      ), storage);
+      const offline = isDesktopUnavailableError(error);
+      await updateConnectionState(desktopErrorState(error, offline ? 'offline' : 'error'), offline);
       throw error;
     }
   }
@@ -411,15 +410,16 @@ export function createDesktopRuntime(options = {}) {
           if (generation === eventGeneration && changed) options.onResyncRequired?.();
           return;
         }
-        await patchDesktopConnectionState({
+        await updateConnectionState({
           eventStatus,
           ...(eventStatus === 'connected' ? {
+            connectionLost: false,
             eventConnectedAt: new Date().toISOString(),
             lastError: null,
             reconnectAttempt: 0,
           } : {}),
           ...(error ? { lastError: serializeDesktopError(error) } : {}),
-        }, storage);
+        }, eventStatus === 'disconnected' || eventStatus === 'error', generation);
         if (generation === eventGeneration && changed) options.onResyncRequired?.();
         if (generation === eventGeneration && connected) options.onConnected?.({ credentials, transport });
       },
@@ -427,6 +427,18 @@ export function createDesktopRuntime(options = {}) {
       WebSocketImpl: options.WebSocketImpl,
     });
     await eventClient.start();
+  }
+
+  async function updateConnectionState(patch, disconnected, generation = eventGeneration) {
+    let lostConnection = false;
+    await patchDesktopConnectionState((current) => {
+      if (generation !== eventGeneration) return null;
+      // Persist the transition before notifying so retries and worker restarts share it.
+      lostConnection = disconnected && hasDesktopClientCredentials(current)
+        && current.eventConnectedAt !== null && !current.connectionLost;
+      return lostConnection ? { ...patch, connectionLost: true } : patch;
+    }, storage);
+    if (lostConnection) options.onConnectionLost?.();
   }
 
   function stopEventClient() {

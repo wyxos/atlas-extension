@@ -407,11 +407,13 @@ function deferred() {
 }
 
 
-test('event availability transitions invalidate provider caches once and stale clients cannot restore status', async () => {
+test('event transitions resync once and report one loss until Desktop reconnects', async () => {
   let callbacks; let resyncs = 0;
+  let losses = 0;
   const storage = pairedStorage();
   const runtime = createDesktopRuntime({
     storage, onResyncRequired: () => { resyncs++; },
+    onConnectionLost: () => { losses += 1; },
     createEventClient: options => { callbacks = options; return { async start() {}, stop() {} }; },
     transport: {
       channel: 'dev', async hello() { return { app: { channel: 'dev' }, protocol_version: 1 }; },
@@ -421,11 +423,27 @@ test('event availability transitions invalidate provider caches once and stale c
   });
   await runtime.reconnect(); const initial = resyncs;
   await callbacks.onStatus('connected'); await callbacks.onStatus('connected'); assert.equal(resyncs, initial + 1);
-  await callbacks.onStatus('disconnected'); await callbacks.onStatus('error'); assert.equal(resyncs, initial + 2);
+  assert.equal(losses, 0);
+  await Promise.all([callbacks.onStatus('disconnected'), callbacks.onStatus('error')]);
+  assert.equal(resyncs, initial + 2);
   await callbacks.onStatus('connecting'); assert.equal(resyncs, initial + 2);
+  const offlineError = createDesktopContractError('DESKTOP_OFFLINE', 'Offline.', true);
+  await callbacks.onStatus('error', offlineError);
+  assert.equal(losses, 1);
+  const restartedRuntime = createDesktopRuntime({
+    storage,
+    onConnectionLost: () => { losses += 1; },
+    transport: { async hello() { throw offlineError; } },
+  });
+  await restartedRuntime.initialize();
+  assert.equal(losses, 1);
   await callbacks.onStatus('connected'); assert.equal(resyncs, initial + 3);
+  await callbacks.onStatus('disconnected');
+  assert.equal(losses, 2);
   await runtime.unpair(); const afterUnpair = resyncs;
   await callbacks.onStatus('connected'); assert.equal(resyncs, afterUnpair);
+  await callbacks.onStatus('disconnected');
+  assert.equal(losses, 2);
   assert.equal((await runtime.diagnostics()).eventStatus, 'disconnected');
 });
 

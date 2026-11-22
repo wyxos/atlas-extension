@@ -446,6 +446,28 @@ test('retries asset status when the first status request fails', async () => {
   }]);
 });
 
+test('leaves connection failures to the shared notice while reporting other library errors', async () => {
+  const failures = [];
+  const queue = createStatusCheckQueue({
+    applyAssetState: () => {},
+    applyOpenCounts: () => {},
+    applyReferrerState: () => {},
+    clearAssetState: () => {},
+    clearReferrerState: () => {},
+    delayMs: 0,
+    async fetchAssetStatuses({ assetUrls: [code] }) {
+      throw Object.assign(new Error(code), { code });
+    },
+    reportFailure: (message) => failures.push(message),
+    windowRef: globalThis,
+  });
+  for (const code of ['DESKTOP_OFFLINE', 'DESKTOP_TIMEOUT', 'PAIRING_REQUIRED', 'INVALID_RESPONSE']) {
+    queue.queueAssetStatusCheck(code);
+    await waitForFlush();
+  }
+  assert.deepEqual(failures, ['Could not check library status. Scan the page again.']);
+});
+
 function waitForFlush() {
   return new Promise((resolve) => {
     setTimeout(resolve, 10);

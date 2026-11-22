@@ -37,7 +37,6 @@ import { createWidgetPlacementRuntime } from './widget-placement-runtime.js';
 import { initializeDropZone } from './drop-zone.js';
 import { createPerformanceDiagnostics } from '../shared/performance-diagnostics.js';
 const assetSelector = 'img, video, audio';
-const overlayHostId = 'atlas-extension-asset-overlay';
 const scanDelayMs = 50;
 const statusCheckDelayMs = 100;
 const referrerMinVisibleWidth = 40;
@@ -147,7 +146,7 @@ function getOverlayController() {
   if (overlayController !== null) {
     return overlayController;
   }
-  const overlayRoot = createOverlayRoot(document, overlayHostId);
+  const overlayRoot = createOverlayRoot(document, 'atlas-extension-asset-overlay');
   overlayController = createAssetOverlay(overlayRoot, {
     onCollectionCancel: galleryRuntime.cancel,
     onCollectionRetry: galleryRuntime.retry,
@@ -478,6 +477,7 @@ startContentRuntime({
   onDomRemoved: browserActions.sync,
   getOpenReferrerCounts: () => openReferrerCounts,
   handleAssetShortcut,
+  handleConnectionLost: () => showOperationError('Atlas Desktop disconnected. Check the Desktop connection.'),
   handleDownloadEvent: (payload) => applyDownloadEvent(payload, {
     markAssetSourceChecked: statusChecks.markAssetSourceChecked,
     markReferrerUrlChecked: statusChecks.markReferrerUrlChecked,

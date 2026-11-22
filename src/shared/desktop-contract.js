@@ -12,6 +12,7 @@ export const desktopChannelBases = Object.freeze({
 });
 
 export const desktopMessageTypes = Object.freeze({
+  connectionLost: 'atlas-extension.desktop.connection-lost',
   cancelPairing: 'atlas-extension.desktop.cancel-pairing',
   diagnostics: 'atlas-extension.desktop.diagnostics',
   openFile: 'atlas-extension.desktop.open-file',
@@ -100,6 +101,10 @@ export function createDesktopContractError(code, message, retryable = false, det
 
 export function isDesktopPairingRequiredError(error) {
   return ['PAIRING_REQUIRED', 'CLIENT_REVOKED', 'INVALID_CLIENT', 'UNAUTHORIZED'].includes(error?.code);
+}
+
+export function isDesktopUnavailableError(error) {
+  return error?.code === 'DESKTOP_OFFLINE' || error?.code === 'DESKTOP_TIMEOUT';
 }
 
 export function serializeDesktopError(error, fallbackMessage = 'Atlas Desktop request failed.') {

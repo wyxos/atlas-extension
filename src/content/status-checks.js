@@ -1,4 +1,5 @@
 import { mergeAssetState } from './asset-state.js';
+import { isDesktopPairingRequiredError, isDesktopUnavailableError } from '../shared/desktop-contract.js';
 
 const statusRequestBatchSize = 300;
 
@@ -186,7 +187,10 @@ export function createStatusCheckQueue({
     }
 
     if (statusResult.status !== 'fulfilled') {
-      reportFailure('Could not check library status. Check the Desktop connection and scan the page again.');
+      const error = statusResult.reason;
+      if (!isDesktopUnavailableError(error) && !isDesktopPairingRequiredError(error)) {
+        reportFailure('Could not check library status. Scan the page again.');
+      }
       return;
     }
 

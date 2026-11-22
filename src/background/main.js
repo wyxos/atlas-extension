@@ -31,7 +31,7 @@ import { loadAssetSourcePreferences } from '../shared/asset-source-preferences.j
 import { createLoadNextTabsScheduler } from './load-next-tabs-scheduler.js';
 import { loadNextTabsRequestType, stopNextTabsLoadRequestType } from '../shared/load-next-tabs-messages.js';
 import { tabCounterSnapshotRequestType } from '../shared/tab-counter-messages.js';
-import { createDesktopContractError, serializeDesktopError } from '../shared/desktop-contract.js';
+import { createDesktopContractError, desktopMessageTypes, serializeDesktopError } from '../shared/desktop-contract.js';
 import { reactionDiagnosticFromError, reactionFailureCodes, reactionMessageTypes, reactionRequestId } from '../shared/reaction-diagnostics.js';
 import { createReactionFailureHistory } from './reaction-diagnostics.js';
 import { reactionFailureFromError } from '../content/reaction-failure-state.js';
@@ -67,6 +67,7 @@ const reactionFailures = createReactionFailureHistory();
 const desktopRuntime = createDesktopRuntime({
   reactionFailures: () => reactionFailures.snapshot(),
   onConnected: context => { void reactionFailures.flush(context).catch(() => {}); },
+  onConnectionLost: () => { void notifyActiveTabOfConnectionLoss(); },
   onDownloadEvent: relayDownloadEvent,
   onDiagnosticEvent: (payload) => eventProbes.receive(payload),
   onResyncRequired: relayDesktopResyncRequired,
@@ -340,13 +341,23 @@ function queryTabs(query) {
     });
   });
 }
-function sendTabMessage(tabId, message) {
+function sendTabMessage(tabId, message, options) {
   return new Promise((resolve, reject) => {
-    globalThis.chrome?.tabs?.sendMessage?.(tabId, message, (response) => {
+    globalThis.chrome?.tabs?.sendMessage?.(tabId, message, ...(options ? [options] : []), (response) => {
       const error = globalThis.chrome?.runtime?.lastError?.message;
       error ? reject(new Error(error)) : resolve(response?.payload ?? response ?? {});
     });
   });
+}
+async function notifyActiveTabOfConnectionLoss() {
+  try {
+    const [tab] = await queryTabs({ active: true, lastFocusedWindow: true });
+    if (tab?.id !== undefined) {
+      await sendTabMessage(tab.id, { type: desktopMessageTypes.connectionLost }, { frameId: 0 });
+    }
+  } catch {
+    // Restricted pages and tabs that close during delivery cannot show the toast.
+  }
 }
 function relayDesktopResyncRequired() {
   downloadRelays.clear(); browserPages.clear(); closeTabIntents.reconcile();

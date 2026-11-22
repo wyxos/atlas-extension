@@ -1,11 +1,13 @@
 import { initializeTabCounterBadge } from './tab-counter-badge.js';
 import { createDownloadEventRenderQueue } from './download-events.js';
+import { desktopMessageTypes } from '../shared/desktop-contract.js';
 
 export const locationBridgeEventName = 'atlas-extension-location-change';
 
 export function startContentRuntime({
   handleAssetShortcut,
   getOpenReferrerCounts,
+  handleConnectionLost,
   handleDownloadEvent,
   handleResyncRequired,
   mergeOpenReferrerCounts,
@@ -32,7 +34,7 @@ export function startContentRuntime({
   });
 
   listenForDownloadEvents({ handleDownloadEvent, referrerBadges, updateBadgeStateBySource });
-  listenForDesktopResync({ handleResyncRequired });
+  listenForDesktopEvents({ handleConnectionLost, handleResyncRequired });
   listenForDiagnosticProbes();
   listenForOpenTabCounts({ mergeOpenReferrerCounts });
   // An explicit scan must run even while automatic startup scanning is deferred.
@@ -77,10 +79,13 @@ function listenForDiagnosticProbes() {
   });
 }
 
-function listenForDesktopResync({ handleResyncRequired }) {
+function listenForDesktopEvents({ handleConnectionLost, handleResyncRequired }) {
   globalThis.chrome?.runtime?.onMessage?.addListener?.((message) => {
-    if (message?.type === 'atlas-extension.desktop.resync-required') {
+    if (message?.type === desktopMessageTypes.resyncRequired) {
       handleResyncRequired?.(message.providerChanged !== false);
+    }
+    if (message?.type === desktopMessageTypes.connectionLost && document.visibilityState === 'visible') {
+      handleConnectionLost?.();
     }
   });
 }
