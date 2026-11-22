@@ -4,6 +4,8 @@ import { loadBuildController, runIsolatedUpdate } from './smart-rebuild/isolated
 import { prepareBuildSources } from './smart-rebuild/version-review.mjs';
 import { terminal } from './smart-rebuild/terminal.mjs';
 import { recoverRepairPublications } from './smart-rebuild/repair-publication.mjs';
+import { loadBuildEnv } from '../src/build-config.mjs';
+import { publishCatalogBuild } from './release-catalog.mjs';
 const extensionRoot = path.resolve(import.meta.dirname, '..');
 const stateDirectory = path.join(process.env.LOCALAPPDATA, 'AtlasBuild');
 const args = process.argv.slice(2);
@@ -35,7 +37,8 @@ try {
   const dryRun = args.includes('--dry-run');
   if (!dryRun) recoverRepairPublications({ repos, stateDirectory });
   const prepared = await prepareBuildSources({ repos, stateDirectory, dryRun, skip: args.includes('--skip-uncommitted') });
-  await runIsolatedUpdate({ stateDirectory, dryRun, repos: prepared });
+  const catalogHost = loadBuildEnv(extensionRoot).ATLAS_EXTENSION_CATALOG_SSH;
+  await runIsolatedUpdate({ stateDirectory, dryRun, repos: prepared, catalogHost, publishCatalog: publishCatalogBuild });
 } catch (error) {
   terminal.line(`Stopped: ${error.message}`, 'red');
   process.exitCode ??= 1;

@@ -1,12 +1,10 @@
 import { loadBuildEnv, runRelease } from '../src/release-core.mjs';
-import { buildCatalogArchive, publishCatalogArchive } from './release-catalog.mjs';
+import { buildCatalogArchive, publishCatalogArchive, validateCatalogHost } from './release-catalog.mjs';
 
 const root = process.cwd();
 const argv = process.argv.slice(2);
 const host = loadBuildEnv(root).ATLAS_EXTENSION_CATALOG_SSH;
-if (!/^(?:[\w.-]+@)?[a-zA-Z0-9][\w.-]*$/.test(host ?? '')) {
-  throw new Error('Set ATLAS_EXTENSION_CATALOG_SSH to the catalog SSH destination before releasing.');
-}
+validateCatalogHost(host);
 
 if (argv[0] === '--publish-existing') {
   await publishCatalogArchive({ host, root, version: argv[1] });

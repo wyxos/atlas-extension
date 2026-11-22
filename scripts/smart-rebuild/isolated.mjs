@@ -19,6 +19,7 @@ import { readRustTestTimings } from './rust-test-timings.mjs';
 import { clearInstallerTimingReports, readInstallerTimings, readInstalledReopenTiming } from './installer-timings.mjs';
 import { desktopPreparationChecks, desktopCheckLabels, frontendOnlyChecks, DesktopChecksFailure, runDesktopCheckBranches, usesSeparateDesktopChecks } from './desktop-checks.mjs';
 import { observeCompilerCache } from './compiler-metrics.mjs';
+import { catalogBuildDirectory, catalogCheckpoint, publishPendingCatalog } from './catalog-publication.mjs';
 
 export function removeWorkspace(parent, directory) {
   const base = fs.realpathSync(parent);
@@ -97,7 +98,7 @@ export function isolatedBuildEnvironment(scopeEnvironment, workspace, inherited 
 
 export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
   log, execute = command, buildOverride, scopeFactory = openBuildScope,
-  repair = repairSnapshot, publishRepaired = publishRepair, maxRepairAttempts = 2 }) {
+  repair = repairSnapshot, publishRepaired = publishRepair, maxRepairAttempts = 2, catalogHost, publishCatalog }) {
   if (!Number.isInteger(maxRepairAttempts) || maxRepairAttempts < 0 || maxRepairAttempts > 3) {
     throw new Error('Repair attempts must be between zero and three.');
   }
@@ -120,6 +121,10 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
   for (const repo of plans) log(`${repo.name}: ${repo.needed ? 'pending'
     : repo.documentationOnly ? 'documentation only; installed output verified' : 'up to date'} · main ${repo.head.slice(0, 8)}`, repo.needed ? 'yellow' : 'green');
   if (dryRun) { log('Inspection complete. No source, versions, builds or installations changed.'); return plans; }
+  const extension = plans.find(repo => repo.kind === 'extension');
+  const publishCatalogCheckpoint = () => publishPendingCatalog({ repo: extension,
+    host: catalogHost, state, statePath, publish: publishCatalog, log });
+  await publishCatalogCheckpoint();
   if (!plans.some((repo) => repo.needed)) { log('Complete. Nothing outstanding.'); return plans; }
   const desktop = plans.find((repo) => repo.kind === 'desktop' && repo.needed);
   const separateDesktopChecks = desktop && usesSeparateDesktopChecks(
@@ -309,7 +314,13 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
       if (repo.kind === 'extension') publishExtension(path.join(repo.snapshot, 'dist', 'atlas-extension-stable-validation'), repo.artifact);
       const fingerprint = artifactFingerprint(repo.artifact);
       if (!fingerprint) throw new Error('Expected output is missing.');
-      state.repos[repo.key] = { head: repo.head, tree: repo.tree, artifact: fingerprint };
+      const catalog = catalogCheckpoint(repo, state.repos[repo.key]?.catalog, catalogHost);
+      if (catalog?.pending) {
+        const pending = catalogBuildDirectory(statePath);
+        publishExtension(repo.artifact, pending);
+        if (artifactFingerprint(pending) !== fingerprint) throw new Error('The Extension changed while staging catalog publication.');
+      }
+      state.repos[repo.key] = { head: repo.head, tree: repo.tree, artifact: fingerprint, catalog };
       saveState(statePath, state);
     } });
   }
@@ -437,18 +448,32 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
       log('Cleanup pending for temporary workspaces.');
       failure ??= error;
     }
-    if (failure) appendLogFile(logFile, `\nStopped: ${failure.message}\nOutstanding: ${steps.slice(completed).map((step) => step.title).join('; ') || 'cleanup'}\n`);
-    timings.finish(failure ? 'failed' : 'passed');
+    if (failure) {
+      appendLogFile(logFile, `\nStopped: ${failure.message}\nOutstanding: ${steps.slice(completed).map((step) => step.title).join('; ') || 'cleanup'}\n`);
+      timings.finish('failed');
+    }
   }
   if (failure) {
     log(`Outstanding: ${steps.length - completed} build steps${completed === steps.length ? '; cleanup needs attention' : '. Rerun to retry; completed repositories will be skipped.'}`, 'yellow');
     log(`Details: ${logFile}`);
     throw failure;
   }
+  if (state.repos[extension?.key]?.catalog?.pending) {
+    try { await timings.stage('Extension: publish to catalog', publishCatalogCheckpoint); }
+    catch (error) {
+      appendLogFile(logFile, `\nStopped: ${error.message}\n`);
+      log(`Details: ${logFile}`);
+      timings.finish('failed');
+      throw error;
+    }
+  }
+  timings.finish('passed');
   log(`Complete: ${completed}/${steps.length} steps. Temporary workspaces removed.`, 'green');
   log(`Details: ${logFile}`, 'dim');
   log(`Timings: ${timingFile}`, 'dim');
-  if (plans.some((repo) => repo.kind === 'extension' && repo.needed)) log('Outstanding: reload Atlas Extension in the browser.', 'yellow');
+  if (plans.some((repo) => repo.kind === 'extension' && repo.needed)) {
+    log('Outstanding: reload unpacked Atlas Extension copies in the browser.', 'yellow');
+  }
   else log('Nothing outstanding.');
   return plans;
 }

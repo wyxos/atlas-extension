@@ -101,12 +101,17 @@ Desktop before rerunning the updater.
    silent install flow.
 6. Publish Extension to the existing `dist\atlas-extension-stable-validation`
    directory only after a successful build and verified copy. Sibling staging and
-   backup directories recover an interrupted replacement. Reload the browser
-   extension afterward. An Extension-only change allocates no Desktop Rust target.
+   backup directories recover an interrupted replacement. An Extension-only change
+   allocates no Desktop Rust target.
 7. Record each successful repository independently. Remove temporary checkouts and
    dependencies on success or failure. Desktop's build-storage manager leases the
    updater target and shared compiler cache, and applies the repository family's
    60 GiB retention policy. Active scopes protect snapshots and cache resources.
+8. When `ATLAS_EXTENSION_CATALOG_SSH` is configured in the source checkout, publish
+   the checked Stable Extension output to the catalog after local build cleanup.
+   Existing versions are immutable. If publication fails, launch the shortcut again
+   to retry publication from the retained, verified output. Profiles using the signed feed
+   receive published updates through the browser. Reload unpacked copies separately.
    Normal package download caches and updater state remain available for future runs.
 
 Commit desired source updates to local main before rebuilding, or use the commit
