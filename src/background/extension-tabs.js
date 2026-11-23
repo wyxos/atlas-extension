@@ -3,13 +3,15 @@ import { paceTabReload } from './tab-reload-pacing.js';
 export async function reloadAllExtensionTabs({
   runtime = globalThis.chrome?.runtime,
   tabsApi = globalThis.chrome?.tabs,
+  tabAllowed = () => true,
   wait,
 } = {}) {
   const tabs = await queryExtensionTabs(tabsApi, {});
   let reloaded = 0;
 
-  for (const tab of tabs.filter(isLoadedExtensionTab)) {
-    if (await paceTabReload({ tabsApi, wait }, () => reloadTab({ runtime, tabId: tab.id, tabsApi }))) {
+  for (const tab of tabs.filter(isLoadedExtensionTab).filter(tabAllowed)) {
+    if (await paceTabReload({ tabsApi, wait }, () => tabAllowed(tab)
+      && reloadTab({ runtime, tabId: tab.id, tabsApi }))) {
       reloaded += 1;
     }
   }

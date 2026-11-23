@@ -28,6 +28,7 @@ export function handleTabCounterSnapshotRequest({
 export function broadcastTabCounterSnapshots({
   openTabs,
   tabsApi,
+  tabAllowed = () => true,
   windowIds,
 } = {}) {
   if (!openTabs || typeof tabsApi?.sendMessage !== 'function') {
@@ -36,6 +37,7 @@ export function broadcastTabCounterSnapshots({
 
   for (const windowId of uniqueIntegerValues(windowIds)) {
     for (const tabId of openTabs.getWindowTabIds(windowId)) {
+      if (!tabAllowed(tabId)) continue;
       const snapshot = openTabs.getTabCounter(tabId);
 
       if (snapshot === null) {

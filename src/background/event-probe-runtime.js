@@ -6,6 +6,7 @@ export function createEventProbeRunner({
   requestContext,
   sendToTab,
   setTimeoutFn = globalThis.setTimeout,
+  tabAllowed = () => true,
   timeoutMs = 5000,
 }) {
   const pending = new Map();
@@ -24,6 +25,10 @@ export function createEventProbeRunner({
     if (!Number.isInteger(tab?.id)) {
       throw new Error('No active browser tab is available.');
     }
+    const assertAllowed = () => {
+      if (!tabAllowed(tab)) throw new Error('Atlas is disabled on this page.');
+    };
+    assertAllowed();
 
     const probeId = randomId();
     let timeoutId;
@@ -37,6 +42,7 @@ export function createEventProbeRunner({
 
     try {
       const { credentials, transport } = await requestContext();
+      assertAllowed();
       const accepted = await transport.diagnosticProbe(credentials, probeId);
       const received = await backgroundReceipt;
       const content = await sendToTab(tab.id, {

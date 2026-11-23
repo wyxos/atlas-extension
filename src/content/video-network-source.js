@@ -1,3 +1,5 @@
+import { replacePageFunction } from './page-instrumentation.js';
+
 const queryEvent = 'atlas-extension-video-network-query';
 const resultEvent = 'atlas-extension-video-network-result';
 const maxEntries = 512;
@@ -28,11 +30,13 @@ export function readVideoNetworkSource(element, windowContext = globalThis.windo
 }
 
 export function createVideoNetworkSourceObserver(windowContext) {
-  const downloads = new WeakMap();
-  const mediaSources = new WeakMap();
-  const sourceBuffers = new WeakMap();
+  let active = true;
+  let downloads = new WeakMap();
+  let mediaSources = new WeakMap();
+  let sourceBuffers = new WeakMap();
   const objectUrls = new Map();
   const playlistByPart = new Map();
+  const restore = [];
 
   const remember = (map, key, value) => {
     map.set(key, value);
@@ -76,7 +80,7 @@ export function createVideoNetworkSourceObserver(windowContext) {
   };
 
   const trackBody = (body, url, type = '') => {
-    if (!url || !/^https?:\/\//i.test(url)) return;
+    if (!active || !url || !/^https?:\/\//i.test(url)) return;
     if (typeof body === 'string') rememberPlaylist(body, url);
     else if (body && typeof body === 'object') {
       downloads.set(body, { url, kind: /^video\//i.test(type) ? 'direct' : undefined });
@@ -84,37 +88,40 @@ export function createVideoNetworkSourceObserver(windowContext) {
   };
   for (const method of ['blob', 'arrayBuffer', 'text']) {
     const prototype = windowContext.Response?.prototype;
-    const original = prototype?.[method];
-    if (typeof original !== 'function') continue;
-    prototype[method] = function (...args) {
+    restore.push(replacePageFunction(prototype, method, original => function (...args) {
       const result = original.apply(this, args);
+      if (!active) return result;
       void result.then(body => {
         try {
           if (this.ok) trackBody(body, this.url, method === 'blob' ? body.type : undefined);
         } catch { /* Observation must leave playback intact. */ }
       }, () => {});
       return result;
-    };
+    }));
   }
   const xhr = windowContext.XMLHttpRequest?.prototype;
   for (const property of ['response', 'responseText']) {
     const descriptor = xhr && Object.getOwnPropertyDescriptor(xhr, property);
     if (!descriptor?.configurable || !descriptor.get) continue;
-    Object.defineProperty(xhr, property, { ...descriptor, get() {
+    const get = function () {
       const body = descriptor.get.call(this);
       try {
-        if (this.readyState === 4 && this.status >= 200 && this.status < 300) {
+        if (active && this.readyState === 4 && this.status >= 200 && this.status < 300) {
           trackBody(body, this.responseURL, this.responseType === 'blob' ? body?.type : undefined);
         }
       } catch { /* Preserve the page's response. */ }
       return body;
-    } });
+    };
+    Object.defineProperty(xhr, property, { ...descriptor, get });
+    restore.push(() => {
+      if (Object.getOwnPropertyDescriptor(xhr, property)?.get === get) {
+        Object.defineProperty(xhr, property, descriptor);
+      }
+    });
   }
-  const urlApi = windowContext.URL;
-  const create = urlApi?.createObjectURL;
-  if (typeof create === 'function') {
-    urlApi.createObjectURL = function (object) {
+  restore.push(replacePageFunction(windowContext.URL, 'createObjectURL', create => function (object) {
       const url = create.call(this, object);
+      if (!active) return url;
       const download = downloads.get(object);
       if (download?.kind === 'direct') remember(objectUrls, url, download);
       else if (windowContext.MediaSource && object instanceof windowContext.MediaSource) {
@@ -123,20 +130,15 @@ export function createVideoNetworkSourceObserver(windowContext) {
         remember(objectUrls, url, record);
       }
       return url;
-    };
-  }
-  const add = windowContext.MediaSource?.prototype.addSourceBuffer;
-  if (typeof add === 'function') {
-    windowContext.MediaSource.prototype.addSourceBuffer = function (...args) {
+  }));
+  restore.push(replacePageFunction(windowContext.MediaSource?.prototype, 'addSourceBuffer', add => function (...args) {
       const buffer = add.apply(this, args);
-      sourceBuffers.set(buffer, this);
+      if (active) sourceBuffers.set(buffer, this);
       return buffer;
-    };
-  }
-  const append = windowContext.SourceBuffer?.prototype.appendBuffer;
-  if (typeof append === 'function') {
-    windowContext.SourceBuffer.prototype.appendBuffer = function (bytes) {
+  }));
+  restore.push(replacePageFunction(windowContext.SourceBuffer?.prototype, 'appendBuffer', append => function (bytes) {
       const result = append.call(this, bytes);
+      if (!active) return result;
       const owner = sourceBuffers.get(this);
       if (!owner) return result;
       const download = downloads.get(bytes) ?? downloads.get(bytes?.buffer);
@@ -153,12 +155,22 @@ export function createVideoNetworkSourceObserver(windowContext) {
       }
       mediaSources.set(owner, record);
       return result;
-    };
-  }
-  windowContext.addEventListener(queryEvent, (event) => {
+  }));
+  const onQuery = (event) => {
     const source = sourceFor(event.detail);
     if (source) windowContext.dispatchEvent(new windowContext.CustomEvent(resultEvent, {
       detail: JSON.stringify({ blobUrl: event.detail, source }),
     }));
-  });
+  };
+  windowContext.addEventListener(queryEvent, onQuery);
+  return () => {
+    active = false;
+    downloads = new WeakMap();
+    mediaSources = new WeakMap();
+    sourceBuffers = new WeakMap();
+    objectUrls.clear();
+    playlistByPart.clear();
+    windowContext.removeEventListener(queryEvent, onQuery);
+    for (const restoreProperty of restore.reverse()) restoreProperty();
+  };
 }

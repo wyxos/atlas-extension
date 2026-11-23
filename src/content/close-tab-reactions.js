@@ -10,6 +10,7 @@ export async function armCloseTabForReaction(payload, {
   locationContext = globalThis.location,
   reactionType = null,
   sendIntent = armDownloadCloseIntentViaBackground,
+  signal,
 } = {}) {
   const queuedAssetUrls = queuedAssetUrlsFromReactionPayload(payload);
   const isBlacklistReaction = reactionType === 'blacklist';
@@ -18,13 +19,13 @@ export async function armCloseTabForReaction(payload, {
     : (isBlacklistReaction ? reactionAssetUrlsFromPayload(payload) : []);
   const siteDomain = normalizeSiteDomain(locationContext?.href);
 
-  if (assetUrls.length === 0 || siteDomain === null) {
+  if (signal?.aborted || assetUrls.length === 0 || siteDomain === null) {
     return null;
   }
 
   const mode = await loadModeForSiteDomain(siteDomain);
 
-  if (mode === closeTabModes.off) {
+  if (signal?.aborted || mode === closeTabModes.off) {
     return null;
   }
 

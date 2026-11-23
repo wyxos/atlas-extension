@@ -5,6 +5,7 @@ export async function selectNextTabIds({
   activeTabId = null,
   limit,
   runtime,
+  tabAllowed = () => true,
   tabsApi,
   windowId,
 }) {
@@ -25,15 +26,19 @@ export async function selectNextTabIds({
   return tabs
     .filter((tab) => Number.isInteger(tab?.id) && Number.isInteger(tab?.index))
     .filter((tab) => tab.id !== activeTab.id && tab.index > activeTab.index)
+    .filter(tabAllowed)
     .sort((left, right) => left.index - right.index)
     .slice(0, normalizeLoadNextTabsLimit(limit))
     .map((tab) => tab.id);
 }
 
-export async function reloadNextTab({ runtime, tabId, tabsApi, delayMs }) {
+export async function reloadNextTab({ runtime, tabId, tabsApi, delayMs, tabAllowed = () => true }) {
   try {
-    await paceTabReload({ tabsApi, delayMs }, () => reloadTab({ runtime, tabId, tabsApi }));
-    return true;
+    return await paceTabReload({ tabsApi, delayMs }, async () => {
+      if (!tabAllowed({ id: tabId })) return false;
+      await reloadTab({ runtime, tabId, tabsApi });
+      return true;
+    });
   } catch {
     return false;
   }

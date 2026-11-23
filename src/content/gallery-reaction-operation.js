@@ -41,6 +41,7 @@ export function createGalleryReactionOperation(request, dependencies = {}) {
       if (!pending && buffer.length === 0) return;
       pending ??= { items: buffer.splice(0), idempotencyKey: `${operationId}:${segment++}` };
       await validate(request.batchContext, options);
+      assertCurrent();
       emit(onProgress, { phase: 'queueing', collected: Math.max(state.collected, accepted.size + pending.items.length) });
       const payload = await submit({
         ...pending, downloadAction: request.downloadAction, reactionType: request.event.type,

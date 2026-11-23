@@ -71,6 +71,13 @@ export function createAssetOverlay(shadowRoot, options = {}) {
   }
 
   return {
+    dispose() {
+      resolveConfirmRequest(false);
+      resolveReactionRequest('cancel');
+      collectionProgress.clear();
+      app.unmount();
+      shadowRoot.host?.remove();
+    },
     showCollectionProgress(progress) {
       state.collectionActive = ['collecting', 'queueing', 'restoring'].includes(progress.phase);
       collectionProgress.show(progress);

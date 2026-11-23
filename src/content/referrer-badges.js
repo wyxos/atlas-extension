@@ -277,6 +277,10 @@ export function createReferrerBadgeManager({
   }
 
   return {
+    clear() {
+      for (const element of assetIds.keys()) remove(element);
+      openCounts = {};
+    },
     getKnownReferrerUrls,
     positionKnown,
     getAtlasStateByReferrerUrl,

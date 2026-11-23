@@ -8,7 +8,7 @@ const source = fs.readFileSync(
   'utf8',
 );
 
-test('options overview is a Desktop diagnostics and pairing surface only', () => {
+test('options overview provides Desktop diagnostics and disabled page settings', () => {
   for (const expected of [
     'requestDesktopDiagnostics',
     'requestDesktopPairing',
@@ -19,6 +19,7 @@ test('options overview is a Desktop diagnostics and pairing surface only', () =>
     'Last keepalive',
     'Last event received',
     'onChanged\\?\\.addListener',
+    '<PageExclusions />',
   ]) {
     assert.match(source, new RegExp(expected));
   }

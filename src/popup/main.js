@@ -4,12 +4,15 @@ import {
   ClipboardCopy,
   ClipboardPaste,
   CodeXml,
+  Globe,
+  Link2Off,
   Minus,
   Plus,
   RefreshCw,
   Rows3,
   ScanSearch,
   Settings,
+  ShieldCheck,
 } from '@lucide/vue';
 import './style.css';
 import { desktopConnectionStorageKey } from '../background/desktop-connection-state.js';
@@ -27,6 +30,7 @@ import {
 } from './tab-links.js';
 import { initializeNextTabsLimit } from './load-next-tabs-limit.js';
 import { initializeNextTabsDelay } from './load-next-tabs-delay.js';
+import { initializePageExclusions } from './page-exclusions.js';
 import { sendBackgroundRequest } from '../content/background-api.js';
 
 applyAtlasDarkTheme();
@@ -51,6 +55,7 @@ const pairingStatusElement = document.querySelector('#atlas-popup-pairing-status
 let popupBusy = false;
 let nextTabsRequestPending = true;
 let nextTabsBatch = null;
+let pageScanUnavailable = true;
 
 scanButton?.addEventListener('click', () => {
   void scanActiveTab().catch(() => { setActionStatus('The action failed. Try again.'); setBusy(false); });
@@ -93,6 +98,13 @@ globalThis.addEventListener?.('unload', () => {
 });
 
 initializeIcons();
+const pageExclusions = initializePageExclusions({
+  onScanAvailabilityChange(available) {
+    pageScanUnavailable = !available;
+    if (scanButton) scanButton.disabled = popupBusy || pageScanUnavailable;
+  },
+});
+globalThis.addEventListener?.('unload', pageExclusions.dispose);
 const nextTabsLimit = initializeNextTabsLimit({
   input: loadNextTabsLimitInput,
   decrementButton: loadNextTabsDecrementButton,
@@ -248,6 +260,9 @@ function initializeIcons() {
   const icons = {
     'copy-links': ClipboardCopy,
     decrement: Minus,
+    'exclude-domain': Globe,
+    'exclude-url': Link2Off,
+    'include-page': ShieldCheck,
     increment: Plus,
     'load-tabs': Rows3,
     'open-links': ClipboardPaste,
@@ -273,8 +288,8 @@ function sendRuntimeMessage(message) {
 
 function setBusy(isBusy) {
   popupBusy = isBusy;
+  if (scanButton) scanButton.disabled = popupBusy || pageScanUnavailable;
   for (const control of [
-    scanButton,
     copyTabLinksButton,
     openClipboardLinksButton,
     reloadButton,

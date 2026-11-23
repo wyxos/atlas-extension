@@ -62,6 +62,9 @@ function resolveOutput() {
   if (['background', 'content', 'location-bridge', 'session-relay'].includes(buildTarget)) {
     output.inlineDynamicImports = true;
   }
+  if (['content', 'location-bridge', 'session-relay'].includes(buildTarget)) {
+    output.format = 'iife';
+  }
 
   return output;
 }

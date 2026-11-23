@@ -11,9 +11,6 @@ import { Toaster } from "@ui/sonner";
         <h1 class="text-2xl font-semibold leading-tight text-foreground">
           Atlas Extension
         </h1>
-        <p class="mt-1 text-sm text-muted-foreground">
-          Desktop connection diagnostics for this browser.
-        </p>
       </header>
 
       <div class="pt-5">

@@ -1,7 +1,7 @@
 import { normalizeComparableUrl } from '../shared/comparable-url.js';
 import { normalizeTabDomain } from '../shared/tab-domain.js';
 
-export function createOpenTabRegistry() {
+export function createOpenTabRegistry({ tabAllowed = () => true } = {}) {
   const tabById = new Map();
   const countByUrl = new Map();
   const domainCountByWindow = new Map();
@@ -20,7 +20,7 @@ export function createOpenTabRegistry() {
         continue;
       }
 
-      setTabRecord(tabId, tabRecordFrom(openTabUrl(tab), tab.windowId));
+      setTabRecord(tabId, tabRecordFrom(tabId, openTabUrl(tab), tab.windowId));
     }
   }
 
@@ -32,7 +32,7 @@ export function createOpenTabRegistry() {
     const previous = tabById.get(tabId) ?? null;
     const windowId = normalizeWindowId(options.windowId) ?? previous?.windowId ?? null;
 
-    return setTabRecord(tabId, tabRecordFrom(url, windowId));
+    return setTabRecord(tabId, tabRecordFrom(tabId, url, windowId));
   }
 
   function removeTab(tabId) {
@@ -56,7 +56,7 @@ export function createOpenTabRegistry() {
   function getTabCounter(tabId) {
     const tab = Number.isInteger(tabId) ? tabById.get(tabId) : null;
 
-    if (!tab?.domain || !Number.isInteger(tab.windowId)) {
+    if (!tab?.domain || tab.excluded || !Number.isInteger(tab.windowId)) {
       return null;
     }
 
@@ -86,7 +86,7 @@ export function createOpenTabRegistry() {
     }
 
     return [...tabById.entries()]
-      .filter(([, tab]) => tab.windowId === normalizedWindowId)
+      .filter(([, tab]) => tab.windowId === normalizedWindowId && !tab.excluded)
       .map(([tabId]) => tabId)
       .sort((left, right) => left - right);
   }
@@ -106,10 +106,11 @@ export function createOpenTabRegistry() {
 
   function setTabRecord(tabId, nextTab) {
     const previousTab = tabById.get(tabId) ?? null;
-    const previousUrl = previousTab?.comparableUrl ?? null;
-    const nextUrl = nextTab?.comparableUrl ?? null;
+    const previousUrl = previousTab?.excluded ? null : previousTab?.comparableUrl ?? null;
+    const nextUrl = nextTab?.excluded ? null : nextTab?.comparableUrl ?? null;
 
     if (tabsAreEqual(previousTab, nextTab)) {
+      if (previousTab && nextTab) tabById.set(tabId, nextTab);
       return [];
     }
 
@@ -150,7 +151,7 @@ export function createOpenTabRegistry() {
   }
 
   function incrementTabCounts(tab) {
-    if (!Number.isInteger(tab?.windowId)) {
+    if (tab?.excluded || !Number.isInteger(tab?.windowId)) {
       return;
     }
 
@@ -162,7 +163,7 @@ export function createOpenTabRegistry() {
   }
 
   function decrementTabCounts(tab) {
-    if (!Number.isInteger(tab?.windowId)) {
+    if (tab?.excluded || !Number.isInteger(tab?.windowId)) {
       return;
     }
 
@@ -173,12 +174,35 @@ export function createOpenTabRegistry() {
     }
   }
 
+  function tabRecordFrom(tabId, url, windowId) {
+    return {
+      comparableUrl: normalizeComparableUrl(url),
+      domain: normalizeTabDomain(url),
+      excluded: !tabAllowed(tabId, url),
+      url,
+      windowId: normalizeWindowId(windowId),
+    };
+  }
+
+  function refreshEligibility() {
+    const urls = new Set();
+    const windows = new Set();
+    for (const [tabId, tab] of tabById) {
+      const next = tabRecordFrom(tabId, tab.url, tab.windowId);
+      if (tab.excluded === next.excluded) continue;
+      for (const url of setTabRecord(tabId, next)) urls.add(url);
+      if (tab.windowId !== null) windows.add(tab.windowId);
+    }
+    return { urls: [...urls], windows: [...windows] };
+  }
+
   return {
     getCounts,
     getTabCounter,
     getWindowId,
     getWindowTabIds,
     moveTab,
+    refreshEligibility,
     removeTab,
     replaceTabs,
     updateTab,
@@ -187,14 +211,6 @@ export function createOpenTabRegistry() {
 
 export function openTabUrl(tab) {
   return tab?.url || tab?.pendingUrl;
-}
-
-function tabRecordFrom(url, windowId) {
-  return {
-    comparableUrl: normalizeComparableUrl(url),
-    domain: normalizeTabDomain(url),
-    windowId: normalizeWindowId(windowId),
-  };
 }
 
 function normalizeWindowId(value) {
@@ -206,6 +222,7 @@ function normalizeWindowId(value) {
 function tabsAreEqual(left, right) {
   return (left?.comparableUrl ?? null) === (right?.comparableUrl ?? null)
     && (left?.domain ?? null) === (right?.domain ?? null)
+    && (left?.excluded ?? false) === (right?.excluded ?? false)
     && (left?.windowId ?? null) === (right?.windowId ?? null);
 }
 

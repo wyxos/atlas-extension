@@ -21,7 +21,9 @@ export function isSessionHeader(name) {
 // Credentials stay only in bounded worker memory. No storage, logging, polling,
 // or browser fetches: only requests the originating tab actually made.
 export function createRequestSessionCapture({ now = () => Date.now(), maxTabs = 64,
-  maxRequestsPerTab = 128, maxPending = 256, maxBytes = 2 * 1024 * 1024, maxAgeMs = 30 * 60 * 1000 } = {}) {
+  maxRequestsPerTab = 128, maxPending = 256, maxBytes = 2 * 1024 * 1024, maxAgeMs = 30 * 60 * 1000,
+  mayCaptureRequest = () => true, mayCapturePage = () => true, onMainFrameNavigation = () => {},
+} = {}) {
   const tabs = new Map();
   const pending = new Map();
   const pendingPage = new Map();
@@ -32,6 +34,31 @@ export function createRequestSessionCapture({ now = () => Date.now(), maxTabs = 
     tabs.delete(tabId);
     for (const [key, entry] of pending) if (entry.tabId === tabId) pending.delete(key);
     for (const [key, entry] of pendingPage) if (entry.tabId === tabId) pendingPage.delete(key);
+  }
+
+  function removeFrame(tabId, frameId) {
+    const entries = tabs.get(tabId);
+    for (const [key, entry] of entries ?? []) {
+      if (entry.frameId !== frameId) continue;
+      totalBytes -= entry.accountedBytes;
+      entries.delete(key);
+    }
+    if (entries?.size === 0) tabs.delete(tabId);
+    for (const [key, entry] of pending) if (entry.tabId === tabId && entry.frameId === frameId) pending.delete(key);
+    for (const [key, entry] of pendingPage) if (entry.tabId === tabId && entry.frameId === frameId) pendingPage.delete(key);
+  }
+
+  function removeBlockedUrls(isBlocked) {
+    for (const [tabId, entries] of tabs) {
+      for (const [key, entry] of entries) {
+        if (!isBlocked(entry.url)) continue;
+        totalBytes -= entry.accountedBytes;
+        entries.delete(key);
+      }
+      if (entries.size === 0) tabs.delete(tabId);
+    }
+    for (const [key, entry] of pending) if (isBlocked(entry.url)) pending.delete(key);
+    for (const [key, entry] of pendingPage) if (isBlocked(entry.url)) pendingPage.delete(key);
   }
   function observe(details) {
     if (!Number.isInteger(details.tabId) || details.tabId < 0 || details.method !== 'GET') return;
@@ -167,9 +194,14 @@ export function createRequestSessionCapture({ now = () => Date.now(), maxTabs = 
   function bind(chromeApi = globalThis.chrome) {
     const filter = { urls: ['http://*/*', 'https://*/*'] };
     chromeApi?.webRequest?.onBeforeRequest?.addListener?.(details => {
-      if (details.type === 'main_frame') removeTab(details.tabId);
+      if (details.type === 'main_frame') {
+        removeTab(details.tabId);
+        onMainFrameNavigation(details);
+      }
     }, filter);
-    chromeApi?.webRequest?.onBeforeSendHeaders?.addListener?.(observe, filter, ['requestHeaders', 'extraHeaders']);
+    chromeApi?.webRequest?.onBeforeSendHeaders?.addListener?.(details => {
+      if (mayCaptureRequest(details)) observe(details);
+    }, filter, ['requestHeaders', 'extraHeaders']);
     // Streaming media can stay open until playback ends. Capture once the server
     // accepts the request, without waiting for all media bytes to arrive.
     chromeApi?.webRequest?.onResponseStarted?.addListener?.(complete, filter);
@@ -178,7 +210,8 @@ export function createRequestSessionCapture({ now = () => Date.now(), maxTabs = 
     chromeApi?.webRequest?.onErrorOccurred?.addListener?.(details => pending.delete(details.requestId), filter);
     chromeApi?.tabs?.onRemoved?.addListener?.(removeTab);
     chromeApi?.runtime?.onMessage?.addListener?.((message, sender) => {
-      if (message?.type !== 'atlas-extension.request-session' || !normalizeSessionUrl(sender?.url)) return false;
+      if (message?.type !== 'atlas-extension.request-session' || !normalizeSessionUrl(sender?.url)
+        || !mayCapturePage(sender, message.request?.url)) return false;
       observePage({ tabId: sender?.tab?.id, frameId: sender?.frameId ?? 0, documentId: sender?.documentId,
         url: message.request?.url, headers: message.request?.headers, invalid: message.request?.invalid });
       return false;
@@ -188,7 +221,7 @@ export function createRequestSessionCapture({ now = () => Date.now(), maxTabs = 
     const entry = tabs.get(tabId)?.get(requestKey({ url, frameId, documentId }));
     return Boolean(entry?.browserAccepted && !entry.invalid && now() - entry.capturedAt <= maxAgeMs);
   }
-  return { observe, observePage, complete, finish, snapshot, observedUrl, removeTab, bind };
+  return { observe, observePage, complete, finish, snapshot, observedUrl, removeTab, removeFrame, removeBlockedUrls, bind };
 }
 
 function mergeHeaders(browser, page) {

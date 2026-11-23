@@ -16,9 +16,10 @@ export function createDropReactionPicker({ root, documentContext, windowContext,
   let pending = null;
   const container = documentContext.createElement('div');
   root.append(container);
-  createApp({
+  const app = createApp({
     render: () => h(DropReactionPicker, { picker, onPick: type => settle(type), onDismiss: () => settle(null) }),
-  }).mount(container);
+  });
+  app.mount(container);
 
   function choose({ item, statePromise }) {
     settle(null);
@@ -48,5 +49,10 @@ export function createDropReactionPicker({ root, documentContext, windowContext,
     resolve(value);
   }
 
-  return { choose, dismiss: () => settle(null), isOpen: () => pending !== null };
+  return {
+    choose,
+    dismiss: () => settle(null),
+    dispose() { settle(null); app.unmount(); },
+    isOpen: () => pending !== null,
+  };
 }

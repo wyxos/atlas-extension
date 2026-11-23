@@ -4,6 +4,7 @@ export function createContentInterestReporter({
   getInterests,
   onResyncRequired = () => {},
   runtime = globalThis.chrome?.runtime,
+  signal,
   windowContext = globalThis.window,
 } = {}) {
   const documentId = createDocumentId();
@@ -11,15 +12,22 @@ export function createContentInterestReporter({
   let pending = false;
   let sequence = 0;
 
-  windowContext?.addEventListener?.('pagehide', () => {
-    runtime?.sendMessage?.({ type: 'atlas-extension.content-interests-remove', documentId }, () => {
-      void runtime?.lastError;
-    });
-  });
-  windowContext?.addEventListener?.('pageshow', () => schedule({ force: true }));
+  let registered = false;
+  const remove = () => {
+    if (!registered) return;
+    registered = false;
+    try {
+      runtime?.sendMessage?.({ type: 'atlas-extension.content-interests-remove', documentId }, () => {
+        void runtime?.lastError;
+      });
+    } catch { /* The extension context can be retired during navigation. */ }
+  };
+  windowContext?.addEventListener?.('pagehide', remove, { signal });
+  windowContext?.addEventListener?.('pageshow', () => schedule({ force: true }), { signal });
+  signal?.addEventListener('abort', remove, { once: true });
 
   function schedule({ force = false } = {}) {
-    if (pending) {
+    if (pending || signal?.aborted) {
       return;
     }
 
@@ -31,7 +39,7 @@ export function createContentInterestReporter({
   }
 
   function report({ force = false } = {}) {
-    if (typeof runtime?.sendMessage !== 'function') {
+    if (signal?.aborted || typeof runtime?.sendMessage !== 'function') {
       return;
     }
 
@@ -43,6 +51,7 @@ export function createContentInterestReporter({
 
     lastSignature = signature;
     sequence += 1;
+    registered = true;
     const startedAt = diagnostics?.start?.() ?? null;
 
     runtime.sendMessage({
@@ -57,7 +66,7 @@ export function createContentInterestReporter({
         direction: 'content-to-background',
         messageType: 'content-interests',
       });
-      if (globalThis.chrome?.runtime?.lastError) {
+      if (globalThis.chrome?.runtime?.lastError || signal?.aborted) {
         return;
       }
       if (response?.payload?.resyncRequired === true) {

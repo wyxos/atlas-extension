@@ -12,7 +12,9 @@ export function createLoadNextTabsScheduler({
   alarms = globalThis.chrome?.alarms,
   runtime = globalThis.chrome?.runtime,
   storage = globalThis.chrome?.storage?.session,
+  tabAllowed = () => true,
   tabsApi = globalThis.chrome?.tabs,
+  waitForPageRules = () => {},
   onError = console.error,
 } = {}) {
   const timers = new Map();
@@ -72,8 +74,9 @@ export function createLoadNextTabsScheduler({
       // Leave a wakeup for an interrupted reload before recording the attempt.
       await alarms.create(alarmPrefix + windowId, { when: Date.now() + 60_000 });
       await save({ ...batch, inFlight: true });
+      await waitForPageRules();
       succeeded = await reloadNextTab({
-        runtime, tabId: tabIds[index], tabsApi, delayMs: Math.min(delayMs, defaultReloadDelayMs),
+        runtime, tabAllowed, tabId: tabIds[index], tabsApi, delayMs: Math.min(delayMs, defaultReloadDelayMs),
       });
     }
     const updated = {
@@ -116,7 +119,8 @@ export function createLoadNextTabsScheduler({
       return enqueue(async () => {
         if (!Number.isInteger(windowId) || windowId < 0) throw new Error('No browser window is available.');
         if ((await read(windowId))?.phase === 'running') throw new Error('Tabs are already loading in this window.');
-        const tabIds = await selectNextTabIds({ activeTabId, limit, runtime, tabsApi, windowId });
+        await waitForPageRules();
+        const tabIds = await selectNextTabIds({ activeTabId, limit, runtime, tabAllowed, tabsApi, windowId });
         const batch = {
           phase: tabIds.length === 0 ? 'completed' : 'running',
           windowId,

@@ -1,11 +1,5 @@
 import { createBrowserReferrers, createCoalescedDownloadRelay } from './browser-referrers.js';
-import {
-  createBatchReactionPoster,
-  deleteAtlasFile,
-  fetchAssetStatuses,
-  postAssetReaction,
-  reactionPreviewTransport,
-} from './desktop-api.js';
+import { createBatchReactionPoster, fetchAssetStatuses } from './desktop-api.js';
 import { createCloseTabIntentManager } from './close-tab-intents.js';
 import { createContentInterestRegistry } from './content-interest-registry.js';
 import { deliverContentResync } from './content-resync.js';
@@ -24,10 +18,7 @@ import {
   broadcastTabCounterSnapshots,
   handleTabCounterSnapshotRequest,
 } from './tab-counter.js';
-import { collectReactionRuntimeContext } from './reaction-runtime-context.js';
 import { createRequestSessionCapture } from './request-session-capture.js';
-import { withReactionNetworkSource } from './reaction-network-source.js';
-import { loadAssetSourcePreferences } from '../shared/asset-source-preferences.js';
 import { createLoadNextTabsScheduler } from './load-next-tabs-scheduler.js';
 import { loadNextTabsRequestType, stopNextTabsLoadRequestType } from '../shared/load-next-tabs-messages.js';
 import { tabCounterSnapshotRequestType } from '../shared/tab-counter-messages.js';
@@ -40,14 +31,39 @@ import { createDownloadEventState } from './download-event-state.js';
 import { createEventProbeRunner } from './event-probe-runtime.js';
 import { createPerformanceDiagnosticStore } from './performance-diagnostics.js';
 import { fanoutTabMessage } from './message-fanout.js';
-const openTabs = createOpenTabRegistry();
-const nextTabs = createLoadNextTabsScheduler();
+import { createPageDesktopApi, isAtlasApiMessage } from './page-desktop-api.js';
+import { createPageExclusionGate, isPageSender, pageExcludedError } from './page-exclusion-gate.js';
+const openTabs = createOpenTabRegistry({ tabAllowed: (tabId, url) => pageExclusions.mayUseTab(tabId, url) });
+const pageExclusions = createPageExclusionGate({
+  onBlocked: retireExcludedPage,
+  onTopLocationChanged: (tabId, url) => {
+    const windowId = openTabs.getWindowId(tabId);
+    if (windowId === null) return;
+    void broadcastOpenTabCountChanges(openTabs.updateTab(tabId, url, { windowId }));
+    void broadcastTabCounterChanges([windowId]);
+  },
+  onRulesChanged: () => {
+    requestSessionCapture.removeBlockedUrls(pageExclusions.isBlocked);
+    const changed = openTabs.refreshEligibility();
+    void broadcastOpenTabCountChanges(changed.urls);
+    void broadcastTabCounterChanges(changed.windows);
+  },
+});
+const tabAllowed = tab => pageExclusions.mayUseTab(tab.id, tab.url);
+const nextTabs = createLoadNextTabsScheduler({
+  tabAllowed, waitForPageRules: () => pageExclusions.ready,
+});
 globalThis.chrome?.alarms?.onAlarm?.addListener(({ name }) => { void nextTabs.handleAlarm(name).catch(console.error); });
 globalThis.chrome?.windows?.onRemoved?.addListener((windowId) => { void nextTabs.removeWindow(windowId).catch(console.error); });
 void globalThis.chrome?.windows?.getAll?.()
   .then((windows) => nextTabs.recover(windows.map(({ id }) => id)))
   .catch(console.error);
-const requestSessionCapture = createRequestSessionCapture(); requestSessionCapture.bind();
+const requestSessionCapture = createRequestSessionCapture({
+  mayCaptureRequest: pageExclusions.mayCaptureRequest,
+  mayCapturePage: (sender, url) => pageExclusions.mayUseSender(sender) && !pageExclusions.isBlocked(url),
+  onMainFrameNavigation: pageExclusions.navigationStarted,
+});
+requestSessionCapture.bind();
 const performanceDiagnostics = createPerformanceDiagnosticStore();
 const browserPages = createBrowserReferrers(body => desktopRuntime.resolveBrowserPages(body), () => contentInterests);
 const contentInterests = createContentInterestRegistry({ canonicalProviderPage: browserPages.canonical });
@@ -56,10 +72,16 @@ const postPreparedReactionBatch = createBatchReactionPoster();
 const downloadRelays = createCoalescedDownloadRelay({ deliver: relayTargetedDownloadEvent });
 const closeTabIntents = createCloseTabIntentManager({
   onMetric: (metric) => performanceDiagnostics.record(metric),
-  resolveAssetStatuses: async (assetUrls) => fetchAssetStatuses({ assetUrls, ...await desktopRuntime.requestContext() }),
+  tabAllowed: tabId => pageExclusions.mayUseTab(tabId),
+  resolveAssetStatuses: async (assetUrls, tabId) => {
+    const context = await desktopRuntime.requestContext();
+    if (!pageExclusions.mayUseTab(tabId)) return {};
+    return fetchAssetStatuses({ assetUrls, ...context });
+  },
 });
 const eventProbes = createEventProbeRunner({
   queryActiveTab: async () => (await queryTabs({ active: true, currentWindow: true }))[0],
+  tabAllowed,
   requestContext: () => desktopRuntime.requestContext(),
   sendToTab: sendTabMessage,
 });
@@ -72,6 +94,9 @@ const desktopRuntime = createDesktopRuntime({
   onDiagnosticEvent: (payload) => eventProbes.receive(payload),
   onResyncRequired: relayDesktopResyncRequired,
 });
+const handleAtlasApiMessage = createPageDesktopApi({
+  desktopRuntime, pageExclusions, postPreparedReactionBatch, requestSessionCapture,
+});
 async function recordReactionFailure(failure) {
   try {
     await reactionFailures.record(failure);
@@ -79,6 +104,20 @@ async function recordReactionFailure(failure) {
   } catch { /* Keep the bounded local evidence until the next connection event. */ }
 }
 globalThis.chrome?.runtime?.onMessage?.addListener?.((message, sender, sendResponse) => {
+  if (!isPageSender(sender)) return handleBackgroundMessage(message, sender, sendResponse);
+  // The capture listener has its own synchronous gate. This message has no reply.
+  if (message?.type === 'atlas-extension.request-session') return false;
+  void pageExclusions.ready.then(() => {
+    if (!pageExclusions.mayUseSender(sender)) {
+      sendResponse({ ok: false, error: pageExcludedError });
+      return;
+    }
+    handleBackgroundMessage(message, sender, sendResponse);
+  });
+  return true;
+});
+
+function handleBackgroundMessage(message, sender, sendResponse) {
   if (message?.type === 'atlas-extension.reaction-failure') {
     void recordReactionFailure(message.failure).then(() => sendResponse({ ok: true, payload: {} }));
     return true;
@@ -97,16 +136,27 @@ globalThis.chrome?.runtime?.onMessage?.addListener?.((message, sender, sendRespo
     return false;
   }
   if (message?.type === 'atlas-extension.content-interests') {
+    const stillAllowed = pageExclusions.senderStillAllowed(sender);
     void contentInterests.ready.then(async () => {
+      if (!stillAllowed()) {
+        sendResponse({ ok: false, error: pageExcludedError });
+        return;
+      }
       const payload = await browserPages.register({
         documentId: sender?.documentId ?? message.documentId,
         frameId: sender?.frameId ?? 0,
         pageUrl: message.pageUrl,
-        referrerUrls: message.referrerUrls,
+        referrerUrls: Array.isArray(message.referrerUrls)
+          ? message.referrerUrls.filter(url => !pageExclusions.isBlocked(url))
+          : message.referrerUrls,
         sequence: message.sequence,
         sourceUrls: message.sourceUrls,
         tabId: sender?.tab?.id,
       });
+      if (!stillAllowed()) {
+        sendResponse({ ok: false, error: pageExcludedError });
+        return;
+      }
       const pending = contentInterests.targetState(sender?.tab?.id);
       if (pending?.providerChanged) {
         payload.providerChanged = true;
@@ -148,7 +198,7 @@ globalThis.chrome?.runtime?.onMessage?.addListener?.((message, sender, sendRespo
     return false;
   }
   if (message?.type === 'atlas-extension.desktop.test-event-path') {
-    void eventProbes.testActiveTab()
+    void pageExclusions.ready.then(() => eventProbes.testActiveTab())
       .then((payload) => sendResponse({ ok: true, payload }))
       .catch((error) => sendResponse({
         error: serializeDesktopError(error, 'The event path test failed.'),
@@ -176,7 +226,7 @@ globalThis.chrome?.runtime?.onMessage?.addListener?.((message, sender, sendRespo
     return true;
   }
   if (message?.type === extensionReloadRequestType) {
-    void handleExtensionReloadRequest()
+    void pageExclusions.ready.then(() => handleExtensionReloadRequest({ tabAllowed }))
       .then((payload) => sendResponse({ ok: true, payload }))
       .catch((error) => sendResponse({
         error: error?.message ?? 'Extension reload failed.',
@@ -185,7 +235,7 @@ globalThis.chrome?.runtime?.onMessage?.addListener?.((message, sender, sendRespo
     return true;
   }
   if (message?.type === extensionReloadAllTabsRequestType) {
-    void reloadAllExtensionTabs()
+    void pageExclusions.ready.then(() => reloadAllExtensionTabs({ tabAllowed }))
       .then((payload) => sendResponse({ ok: true, payload }))
       .catch((error) => sendResponse({
         error: error?.message ?? 'Tabs could not be reloaded.',
@@ -197,7 +247,7 @@ globalThis.chrome?.runtime?.onMessage?.addListener?.((message, sender, sendRespo
     return false;
   }
   const requestId = reactionMessageTypes.includes(message.type) ? reactionRequestId(message.requestId) : undefined;
-  void handleAtlasApiMessage({ ...message, requestId }, sender?.tab?.id, sender?.frameId ?? 0, sender?.documentId)
+  void handleAtlasApiMessage({ ...message, requestId }, sender)
     .then((payload) => sendResponse({ ok: true, payload }))
     .catch((error) => {
       if (!error || typeof error !== 'object') error = createDesktopContractError('REACTION_REQUEST_FAILED', 'The reaction request failed.', true);
@@ -212,7 +262,7 @@ globalThis.chrome?.runtime?.onMessage?.addListener?.((message, sender, sendRespo
         requestId: failure.requestId, retryable: failure.retryable } : serializeDesktopError(error), ok: false });
     });
   return true;
-});
+}
 const openTabsReady = bindOpenTabTracking();
 globalThis.chrome?.webNavigation?.onCommitted?.addListener?.(({ tabId, frameId }) => {
   void contentInterests.ready.then(() => {
@@ -220,84 +270,19 @@ globalThis.chrome?.webNavigation?.onCommitted?.addListener?.(({ tabId, frameId }
     else contentInterests.removeFrame(tabId, frameId);
   });
 });
-bindPendingExtensionReloadNoticeDelivery();
+function deliverReloadNotice() {
+  return pageExclusions.ready.then(() => deliverPendingExtensionReloadNotice({ tabAllowed }));
+}
+bindPendingExtensionReloadNoticeDelivery({ deliver: deliverReloadNotice });
 void desktopRuntime.initialize();
-void deliverPendingExtensionReloadNotice();
+void deliverReloadNotice();
 globalThis.chrome?.runtime?.onStartup?.addListener?.(() => {
   void desktopRuntime.initialize();
 });
 globalThis.chrome?.runtime?.onInstalled?.addListener?.((details) => {
   void desktopRuntime.initialize();
-  void handleExtensionReloadUpdate({ details });
+  void pageExclusions.ready.then(() => handleExtensionReloadUpdate({ details, tabAllowed }));
 });
-async function handleAtlasApiMessage(message, tabId, frameId, documentId) {
-  const preview = message.previewOnly === true
-    && ['atlas-extension.asset-reaction', 'atlas-extension.asset-reaction-batch'].includes(message.type);
-  const { credentials, transport: baseTransport } = preview
-    ? { transport: reactionPreviewTransport }
-    : await desktopRuntime.requestContext();
-  const transport = { ...baseTransport,
-    reaction: (client, body, options) => baseTransport.reaction(client, body, { ...options, requestId: message.requestId }),
-    reactionBatch: (client, body, options) => baseTransport.reactionBatch(client, body, { ...options, requestId: message.requestId }),
-  };
-  if (message.type === 'atlas-extension.asset-statuses') {
-    return fetchAssetStatuses({
-      assetUrls: message.assetUrls,
-      credentials,
-      matchItems: message.matchItems,
-      referrerUrls: message.referrerUrls,
-      transport,
-    });
-  }
-  if (message.type === 'atlas-extension.file-delete') {
-    return deleteAtlasFile({
-      credentials,
-      fileId: message.fileId,
-      transport,
-    });
-  }
-  if (message.type === 'atlas-extension.file-content-rating') {
-    return transport.rateFile(credentials, message.fileId, message.contentRating);
-  }
-  if (message.type === 'atlas-extension.asset-reaction-batch') {
-    return postPreparedReactionBatch({
-      credentials,
-      downloadAction: message.downloadAction,
-      ...(message.idempotencyKey === undefined ? {} : { idempotencyKey: message.idempotencyKey }),
-      ...(message.acknowledgedIdempotencyKey === undefined ? {} : { acknowledgedIdempotencyKey: message.acknowledgedIdempotencyKey }),
-      items: message.items,
-      reactionType: message.reactionType,
-      useBrowserDownload: message.useBrowserDownload,
-      tabId, previewOnly: preview,
-      prepareContext: async () => ({
-        preferences: await loadAssetSourcePreferences(),
-        runtimeContext: await collectReactionRuntimeContext(message, { tabId, frameId, documentId, requireTab: true, requestCapture: requestSessionCapture }),
-      }),
-      transport,
-    });
-  }
-  message = withReactionNetworkSource(message, requestSessionCapture, { tabId, frameId, documentId });
-  return postAssetReaction({
-    preferences: await loadAssetSourcePreferences(),
-    asset: message.asset,
-    contentRating: message.contentRating,
-    credentials,
-    downloadAction: message.downloadAction,
-    reactionType: message.reactionType,
-    useBrowserDownload: message.useBrowserDownload,
-    referrerUrl: message.referrerUrl,
-    runtimeContext: await collectReactionRuntimeContext(message, { tabId, frameId, documentId, requireTab: true, requestCapture: requestSessionCapture }),
-    source: message.source,
-    transport,
-  });
-}
-function isAtlasApiMessage(message) {
-  return [
-    'atlas-extension.asset-reaction-batch',
-    'atlas-extension.asset-reaction', 'atlas-extension.asset-statuses', 'atlas-extension.file-delete',
-    'atlas-extension.file-content-rating',
-  ].includes(message?.type);
-}
 function relayDownloadEvent(payload) {
   const acceptedPayload = downloadEvents.accept(payload);
   if (acceptedPayload === null) return;
@@ -307,12 +292,14 @@ function relayDownloadEvent(payload) {
   }
 }
 async function relayTargetedDownloadEvent(payload) {
-  await contentInterests.ready;
-  const mapping = await browserPages.prepare([payload.referrerUrl]);
-  if (!mapping.isCurrent()) return;
-  const tabIds = contentInterests.matchingTabIds(payload, mapping.canonical(payload.referrerUrl));
+  await Promise.all([contentInterests.ready, pageExclusions.ready]);
+  if (contentInterests.size() === 0) return;
+  const mapping = pageExclusions.isBlocked(payload.referrerUrl) ? null : await browserPages.prepare([payload.referrerUrl]);
+  if (mapping && !mapping.isCurrent()) return;
+  const tabIds = contentInterests.matchingTabIds(payload, mapping?.canonical(payload.referrerUrl));
   let deferred = 0;
   const deliverableTabIds = tabIds.filter((tabId) => {
+    if (!pageExclusions.mayUseTab(tabId)) return false;
     const state = contentInterests.targetState(tabId);
     if (state?.discarded || state?.frozen || state?.loading) {
       contentInterests.markNeedsResync(tabId);
@@ -342,6 +329,7 @@ function queryTabs(query) {
   });
 }
 function sendTabMessage(tabId, message, options) {
+  if (!pageExclusions.mayUseTab(tabId)) return Promise.reject(new Error(pageExcludedError));
   return new Promise((resolve, reject) => {
     globalThis.chrome?.tabs?.sendMessage?.(tabId, message, ...(options ? [options] : []), (response) => {
       const error = globalThis.chrome?.runtime?.lastError?.message;
@@ -351,8 +339,9 @@ function sendTabMessage(tabId, message, options) {
 }
 async function notifyActiveTabOfConnectionLoss() {
   try {
+    await pageExclusions.ready;
     const [tab] = await queryTabs({ active: true, lastFocusedWindow: true });
-    if (tab?.id !== undefined) {
+    if (tab?.id !== undefined && tabAllowed(tab)) {
       await sendTabMessage(tab.id, { type: desktopMessageTypes.connectionLost }, { frameId: 0 });
     }
   } catch {
@@ -365,8 +354,23 @@ function relayDesktopResyncRequired() {
     contentInterests.snapshot().map(({ tabId }) => deliverTargetedResync(tabId)),
   ));
 }
-function deliverTargetedResync(tabId, providerChanged = true) {
+async function deliverTargetedResync(tabId, providerChanged = true) {
+  await pageExclusions.ready;
+  if (!pageExclusions.mayUseTab(tabId)) return;
   return deliverContentResync({ registry: contentInterests, sendMessage: sendTabMessage, tabId, providerChanged });
+}
+function retireExcludedPage(tabId, frameId) {
+  if (frameId === 0) {
+    requestSessionCapture.removeTab(tabId);
+    closeTabIntents.removeTab(tabId);
+    postPreparedReactionBatch.removeTab(tabId);
+  } else {
+    requestSessionCapture.removeFrame(tabId, frameId);
+  }
+  void contentInterests.ready.then(() => {
+    if (frameId === 0) contentInterests.remove(tabId);
+    else contentInterests.removeFrame(tabId, frameId);
+  });
 }
 function bindOpenTabTracking() {
   return trackOpenTabs({
@@ -387,15 +391,16 @@ function bindOpenTabTracking() {
     },
   });
 }
-function broadcastOpenTabCountChanges(changedUrls) {
+async function broadcastOpenTabCountChanges(changedUrls) {
   if (!Array.isArray(changedUrls) || changedUrls.length === 0) {
     return;
   }
+  await pageExclusions.ready;
   const tabsApi = globalThis.chrome?.tabs;
   tabsApi?.query?.({}, (tabs) => {
     const counts = openTabs.getCounts(changedUrls);
     for (const tab of tabs ?? []) {
-      if (!Number.isInteger(tab.id)) {
+      if (!Number.isInteger(tab.id) || !tabAllowed(tab)) {
         continue;
       }
       tabsApi.sendMessage?.(tab.id, {
@@ -408,10 +413,12 @@ function broadcastOpenTabCountChanges(changedUrls) {
     }
   });
 }
-function broadcastTabCounterChanges(windowIds) {
+async function broadcastTabCounterChanges(windowIds) {
+  await pageExclusions.ready;
   broadcastTabCounterSnapshots({
     openTabs,
     tabsApi: globalThis.chrome?.tabs,
+    tabAllowed: tabId => pageExclusions.mayUseTab(tabId),
     windowIds,
   });
 }

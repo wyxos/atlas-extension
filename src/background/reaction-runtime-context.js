@@ -2,6 +2,7 @@ import { createDesktopContractError } from '../shared/desktop-contract.js';
 import { cookieAccessFailureDetails } from '../shared/browser-session-error.js';
 
 export async function collectReactionRuntimeContext(message, options = {}) {
+  options.assertPageActive?.();
   const context = {};
   const userAgent = normalizeUserAgent(options.userAgent ?? globalThis.navigator?.userAgent);
 
@@ -14,11 +15,14 @@ export async function collectReactionRuntimeContext(message, options = {}) {
   }
 
   const scope = await resolveCookieScope(options);
-  const urls = reactionCookieUrls(message);
-  const requestHeaders = options.requestCapture?.snapshot(options.tabId, urls, {
+  options.assertPageActive?.();
+  const urlAllowed = options.urlAllowed ?? (() => true);
+  const urls = reactionCookieUrls(message).filter(urlAllowed);
+  const requestHeaders = (options.requestCapture?.snapshot(options.tabId, urls, {
     frameId: options.frameId ?? 0, documentId: options.documentId,
-  }) ?? [];
+  }) ?? []).filter(record => urlAllowed(record.url));
   const cookies = await collectCookiesForUrls([...urls, ...requestHeaders.map(record => record.url)], { ...options, scope });
+  options.assertPageActive?.();
 
   if (cookies.length > 0) {
     context.cookies = cookies;
@@ -51,6 +55,7 @@ export async function collectCookiesForUrls(urls, options = {}) {
   }
 
   const scope = options.scope ?? await resolveCookieScope(options);
+  options.assertPageActive?.();
   const cookieLists = await Promise.all(normalizedUrls.flatMap(url => [
     readCookiesForUrl({ url, ...(scope.storeId ? { storeId: scope.storeId } : {}) }, options.chromeApi ?? globalThis.chrome),
     ...(scope.partitionKey ? [readCookiesForUrl({ url, storeId: scope.storeId, partitionKey: scope.partitionKey },
@@ -97,6 +102,7 @@ async function resolveCookieScope(options) {
     return {};
   }
   const stores = await chromeCookieCall(chromeApi, 'getAllCookieStores');
+  options.assertPageActive?.();
   const store = Array.isArray(stores) ? stores.find(value => value.tabIds?.includes(options.tabId)) : null;
   if (!store || typeof store.id !== 'string' || !store.id) {
     throw sessionError('BROWSER_SESSION_UNAVAILABLE', 'The originating browser cookie store is unavailable. Refresh the page and retry.');

@@ -29,6 +29,7 @@ import { desktopCapabilities, hasDesktopCapability } from "../../shared/desktop-
 import { normalizeDesktopConnectionName } from "../../shared/desktop-contract";
 import { desktopConnectionStorageKey } from "../../background/desktop-connection-state";
 import { createReactionFailureHistory } from "../../background/reaction-diagnostics.js";
+import PageExclusions from "./PageExclusions.vue";
 
 const diagnostics = ref(null);
 const reactionFailures = ref([]);
@@ -208,7 +209,8 @@ function displayValue(value) {
 </script>
 
 <template>
-  <section class="space-y-5" aria-labelledby="desktop-diagnostics-title">
+  <div class="space-y-5">
+    <PageExclusions />
     <div class="space-y-4 rounded-lg border border-border bg-card p-4">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="min-w-0">
@@ -361,5 +363,5 @@ function displayValue(value) {
         </dd>
       </div>
     </dl>
-  </section>
+  </div>
 </template>

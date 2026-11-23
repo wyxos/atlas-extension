@@ -213,7 +213,6 @@ const optionsApp = readText('src/options/App.vue');
 if (optionsApp !== null) {
   expect(optionsApp.includes('@ui/'), 'src/options/App.vue must use shadcn-vue UI components');
   expect(optionsApp.includes('RouterView'), 'src/options/App.vue must render the active route');
-  expect(optionsApp.includes('Desktop connection diagnostics'), 'src/options/App.vue must identify its diagnostics-only purpose');
   expect(!/RouterLink|Profiles|Logs|Settings/.test(optionsApp), 'src/options/App.vue must not expose retired Web settings navigation');
   expect(optionsApp.includes('min-h-screen w-full'), 'src/options/App.vue must keep the options page responsive');
 }
@@ -277,7 +276,9 @@ if (contentScript !== null) {
   expect(contentScript.includes('createOverlayRoot') && overlayHost.includes('attachShadow'), 'the content runtime must isolate asset badges in a shadow overlay');
   expect(contentScript.includes('createAssetOverlay'), 'src/content/main.js must mount a Vue asset overlay');
   expect(contentScript.includes('createAssetBadgePresentation'), 'src/content/main.js must pass asset badge presentation data to Vue');
-  expect(contentScript.includes('startContentRuntime'), 'src/content/main.js must start the content runtime');
+  const pageContentSession = readText('src/content/page-content-session.js');
+  expect(contentScript.includes('bindPageExclusionLifecycle') && pageContentSession?.includes('startContentRuntime'),
+    'the page exclusion lifecycle must own content runtime startup');
   expect(contentScript.includes('createReferrerOpenGuard'), 'src/content/main.js must guard reacted and already-open referrers');
 }
 
@@ -423,7 +424,8 @@ if (backgroundMain !== null) {
 
 if (backgroundExtensionReload !== null) {
   expect(backgroundExtensionReload.includes('pendingTabIds'), 'src/background/extension-reload.js must retain failed loaded-tab notices for retry');
-  expect(backgroundExtensionReload.includes('Reload all active tabs'), 'src/background/extension-reload.js must expose the bulk reload action');
+  expect(readText('src/background/extension-reload-notice.js')?.includes('Reload all active tabs'),
+    'the reload notice must expose the bulk reload action');
 }
 
 if (backgroundLoadNextTabs !== null) {

@@ -4,6 +4,7 @@ export function createCloseTabIntentManager({
   clock = () => globalThis.performance?.now?.() ?? Date.now(),
   onMetric = () => {},
   resolveAssetStatuses = null,
+  tabAllowed = () => true,
   tabsApi = globalThis.chrome?.tabs,
 } = {}) {
   const intentsByTabId = new Map();
@@ -17,6 +18,7 @@ export function createCloseTabIntentManager({
     if (
       normalizedMode === closeTabModes.off
       || normalizedTabId === null
+      || !tabAllowed(normalizedTabId)
       || normalizedSiteDomain === null
       || trackedAssetUrls.length === 0
     ) {
@@ -98,7 +100,7 @@ export function createCloseTabIntentManager({
       for (let offset = 0; offset < assetUrls.length; offset += 300) {
         if (intentsByTabId.get(tabId) !== intent) return;
         const batch = assetUrls.slice(offset, offset + 300);
-        const payload = await resolveAssetStatuses(batch);
+        const payload = await resolveAssetStatuses(batch, tabId);
         if (intentsByTabId.get(tabId) !== intent) return;
         for (const assetUrl of batch) {
           const download = payload?.assets?.[assetUrl]?.download;
@@ -133,6 +135,7 @@ export function createCloseTabIntentManager({
   }
 
   function closeTab(tabId, reason) {
+    if (!tabAllowed(tabId)) return Promise.resolve({ closed: false, error: 'Atlas is disabled on this page.' });
     const startedAt = clock();
 
     return new Promise((resolve) => {

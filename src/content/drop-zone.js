@@ -25,6 +25,7 @@ export function initializeDropZone({
   windowContext = window,
   submit,
   pickerTimeoutMs,
+  signal,
 } = {}) {
   let session = null;
   let ui = null;
@@ -34,15 +35,29 @@ export function initializeDropZone({
   submit ??= (item, { onSaving } = {}) => submitDroppedItem(item, {
     onSaving,
     chooseReaction: ({ statePromise }) => {
+      signal?.throwIfAborted();
       ensureUi().toast.hidden = true;
       return ui.picker.choose({ item, statePromise });
     },
     fetchStatuses: fetchAssetStatusesViaBackground,
     locationContext: windowContext.location,
-    post: postAssetReactionViaBackground,
+    post: (request) => {
+      signal?.throwIfAborted();
+      return postAssetReactionViaBackground(request);
+    },
   });
 
-  const listen = (type, listener, options) => windowContext.addEventListener(type, listener, options);
+  const listen = (type, listener, capture = false) => windowContext.addEventListener(type, listener,
+    signal ? { capture, signal } : capture);
+  signal?.addEventListener('abort', () => {
+    restoreAltDraggable();
+    windowContext.clearTimeout(toastTimer);
+    ui?.picker.dispose();
+    ui?.host?.remove();
+    ui = null;
+    session = null;
+    pointer = null;
+  }, { once: true });
   listen('mousedown', (event) => {
     restoreAltDraggable();
     if (event.button !== 0) return;
@@ -122,7 +137,7 @@ export function initializeDropZone({
       if (item) void deliver(item);
     });
     const picker = createDropReactionPicker({ root, documentContext, windowContext, timeoutMs: pickerTimeoutMs });
-    ui = { box, toast, picker };
+    ui = { box, toast, picker, host: root.host };
     return ui;
   }
 
@@ -184,6 +199,7 @@ export function initializeDropZone({
   }
 
   function notify(state, message) {
+    if (signal?.aborted) return;
     const { toast } = ensureUi();
     toast.textContent = message;
     toast.setAttribute('data-state', state);

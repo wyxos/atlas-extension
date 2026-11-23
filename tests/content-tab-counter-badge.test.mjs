@@ -147,6 +147,26 @@ test('tab counter initialization requests a snapshot and listens for updates', a
   assert.equal(documentContext.body.children[0].shadowRoot.children[1].textContent, '4 / 9');
 });
 
+test('an earlier tab snapshot cannot hide a counter restored by a newer broadcast', async () => {
+  const documentContext = createFakeDocument();
+  let receive;
+  let reply;
+  const started = initializeTabCounterBadge({
+    documentContext,
+    runtime: {
+      onMessage: { addListener(listener) { receive = listener; } },
+      sendMessage(_message, callback) { reply = callback; },
+    },
+  });
+  receive({
+    type: tabCounterChangedMessageType,
+    payload: { domain: 'example.test', sameDomainTabs: 2, totalTabsInWindow: 3 },
+  });
+  reply({ ok: true, payload: null });
+  await started;
+  assert.equal(documentContext.body.children[0].style.display, 'block');
+});
+
 function createFakeDocument() {
   return {
     body: createFakeElement('body'),

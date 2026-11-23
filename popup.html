@@ -28,6 +28,29 @@
         <span data-atlas-popup-icon="scan" aria-hidden="true"></span>
         <span>Scan</span>
       </button>
+      <section class="atlas-popup__exclusions" aria-label="Page controls">
+        <div class="atlas-popup__exclusion-actions">
+          <button id="atlas-popup-exclude-url" class="atlas-popup__button atlas-popup__button--secondary atlas-popup__exclusion-button" type="button" hidden>
+            <span data-atlas-popup-icon="exclude-url" aria-hidden="true"></span>
+            <span class="atlas-popup__button-description">
+              <span>Disable on this URL</span>
+              <span id="atlas-popup-exclude-url-target" class="atlas-popup__button-hint atlas-popup__exclusion-target"></span>
+            </span>
+          </button>
+          <button id="atlas-popup-exclude-domain" class="atlas-popup__button atlas-popup__button--secondary atlas-popup__exclusion-button" type="button" hidden>
+            <span data-atlas-popup-icon="exclude-domain" aria-hidden="true"></span>
+            <span class="atlas-popup__button-description">
+              <span>Disable on this domain</span>
+              <span id="atlas-popup-exclude-domain-target" class="atlas-popup__button-hint atlas-popup__exclusion-target"></span>
+            </span>
+          </button>
+          <button id="atlas-popup-include-page" class="atlas-popup__button atlas-popup__button--secondary atlas-popup__exclusion-button" type="button" aria-describedby="atlas-popup-page-status" hidden>
+            <span data-atlas-popup-icon="include-page" aria-hidden="true"></span>
+            <span>Re-enable Atlas</span>
+          </button>
+        </div>
+        <p id="atlas-popup-page-status" class="atlas-popup__status atlas-popup__page-status" role="status" aria-live="polite">Checking this tab…</p>
+      </section>
       <div class="atlas-popup__tab-settings">
         <section class="atlas-popup__field" aria-labelledby="atlas-popup-load-next-tabs-label">
           <label id="atlas-popup-load-next-tabs-label" class="atlas-popup__label" for="atlas-popup-load-next-tabs-limit">

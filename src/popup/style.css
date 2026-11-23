@@ -149,6 +149,39 @@ body {
   display: grid;
 }
 
+.atlas-popup__exclusions,
+.atlas-popup__exclusion-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+}
+
+.atlas-popup__exclusion-actions:not(:has(button:not([hidden]))) {
+  display: none;
+}
+
+.atlas-popup__exclusion-button {
+  justify-content: flex-start;
+}
+
+.atlas-popup__exclusion-button[hidden] {
+  display: none;
+}
+
+.atlas-popup__exclusion-target,
+.atlas-popup__page-status {
+  overflow-wrap: anywhere;
+}
+
+.atlas-popup__page-status {
+  min-height: 0;
+}
+
+.atlas-popup__page-status:empty {
+  display: none;
+}
+
 .atlas-popup__label {
   color: var(--muted-foreground);
   font-size: 12px;

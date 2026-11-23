@@ -9,9 +9,10 @@ const locationBridgeEventName = 'atlas-extension-location-change';
 export async function initializeTabCounterBadge({
   documentContext = globalThis.document,
   runtime = globalThis.chrome?.runtime,
+  signal,
   windowContext = globalThis.window,
 } = {}) {
-  if (windowContext?.top && windowContext.top !== windowContext) {
+  if (signal?.aborted || (windowContext?.top && windowContext.top !== windowContext)) {
     return null;
   }
 
@@ -20,25 +21,33 @@ export async function initializeTabCounterBadge({
   }
 
   const badge = createTabCounterBadge({ documentContext });
+  let revision = 0;
+  const render = snapshot => { if (!signal?.aborted) badge.update(snapshot); };
   const refresh = () => {
-    void requestTabCounterSnapshot({ runtime, windowContext })
-      .then((snapshot) => badge.update(snapshot))
-      .catch(() => badge.update(null));
+    const request = ++revision;
+    const renderCurrent = snapshot => { if (request === revision) render(snapshot); };
+    return requestTabCounterSnapshot({ runtime, windowContext })
+      .then(renderCurrent)
+      .catch(() => renderCurrent(null));
   };
 
-  runtime.onMessage?.addListener?.((message) => {
+  const onMessage = (message) => {
     if (message?.type === tabCounterChangedMessageType) {
-      badge.update(message.payload ?? null);
+      revision += 1;
+      render(message.payload ?? null);
     }
-  });
+  };
+  runtime.onMessage?.addListener?.(onMessage);
+  signal?.addEventListener('abort', () => {
+    runtime.onMessage?.removeListener?.(onMessage);
+    badge.remove();
+  }, { once: true });
 
   for (const eventName of ['focus', 'pageshow', 'popstate', 'hashchange', locationBridgeEventName]) {
-    windowContext?.addEventListener?.(eventName, refresh, { passive: true });
+    windowContext?.addEventListener?.(eventName, refresh, { passive: true, signal });
   }
 
-  await requestTabCounterSnapshot({ runtime, windowContext })
-    .then((snapshot) => badge.update(snapshot))
-    .catch(() => badge.update(null));
+  await refresh();
 
   return {
     badge,
@@ -132,6 +141,7 @@ export function createTabCounterBadge({
 
   return {
     update,
+    remove() { host?.remove(); host = null; pill = null; },
   };
 }
 

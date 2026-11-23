@@ -16,6 +16,7 @@ export function startContentRuntime({
   scanAssets,
   onDomRemoved = () => {},
   schedulePositionUpdate,
+  signal,
   updateBadgeStateBySource,
   waitForInitialDomMutationWindow: waitForDomMutationWindow = waitForInitialDomMutationWindow,
 }) {
@@ -33,40 +34,50 @@ export function startContentRuntime({
     schedulePositionUpdate,
   });
 
-  listenForDownloadEvents({ handleDownloadEvent, referrerBadges, updateBadgeStateBySource });
-  listenForDesktopEvents({ handleConnectionLost, handleResyncRequired });
-  listenForDiagnosticProbes();
-  listenForOpenTabCounts({ mergeOpenReferrerCounts });
+  listenForDownloadEvents({ handleDownloadEvent, referrerBadges, signal, updateBadgeStateBySource });
+  listenForDesktopEvents({ handleConnectionLost, handleResyncRequired, signal });
+  listenForDiagnosticProbes(signal);
+  listenForOpenTabCounts({ mergeOpenReferrerCounts, signal });
   // An explicit scan must run even while automatic startup scanning is deferred.
-  listenForManualScanRequests({ scanAssets, schedulePositionUpdate });
-  listenForAssetShortcuts({ handleAssetShortcut });
-  listenForReferrerOpenAttempts({ referrerOpenGuard });
+  listenForManualScanRequests({ scanAssets, schedulePositionUpdate, signal });
+  listenForAssetShortcuts({ handleAssetShortcut, signal });
+  listenForReferrerOpenAttempts({ referrerOpenGuard, signal });
   listenForPageLocationChanges({
     getOpenReferrerCounts,
     referrerBadges,
     refreshAssets: scanAssetsWhenReady,
     schedulePositionUpdate,
+    signal,
   });
   listenForPageActivationChanges({
     referrerBadges,
     refreshAssets: scanAssetsWhenReady,
     schedulePositionUpdate,
+    signal,
   });
-  void waitForDomMutationWindow().then(() => {
+  signal?.addEventListener('abort', () => observer.disconnect(), { once: true });
+  void waitForDomMutationWindow({ signal }).then(() => {
+    if (signal?.aborted) return;
     domMutationReady = true;
 
-    void initializeTabCounterBadge();
+    void initializeTabCounterBadge({ signal });
     scanAssets();
     observer.observe(document.documentElement, initialObserverOptions);
-    window.addEventListener('resize', schedulePositionUpdate, { passive: true });
-    window.addEventListener('scroll', schedulePositionUpdate, { capture: true, passive: true });
+    window.addEventListener('resize', schedulePositionUpdate, { passive: true, signal });
+    window.addEventListener('scroll', schedulePositionUpdate, { capture: true, passive: true, signal });
   });
 
   return observer;
 }
 
-function listenForDiagnosticProbes() {
-  globalThis.chrome?.runtime?.onMessage?.addListener?.((message, _sender, sendResponse) => {
+function onRuntimeMessage(listener, signal) {
+  const messages = globalThis.chrome?.runtime?.onMessage;
+  messages?.addListener?.(listener);
+  signal?.addEventListener('abort', () => messages?.removeListener?.(listener), { once: true });
+}
+
+function listenForDiagnosticProbes(signal) {
+  onRuntimeMessage((message, _sender, sendResponse) => {
     if (message?.type !== 'atlas-extension.diagnostic.probe') return false;
     sendResponse?.({
       ok: true,
@@ -76,18 +87,18 @@ function listenForDiagnosticProbes() {
       },
     });
     return false;
-  });
+  }, signal);
 }
 
-function listenForDesktopEvents({ handleConnectionLost, handleResyncRequired }) {
-  globalThis.chrome?.runtime?.onMessage?.addListener?.((message) => {
+function listenForDesktopEvents({ handleConnectionLost, handleResyncRequired, signal }) {
+  onRuntimeMessage((message) => {
     if (message?.type === desktopMessageTypes.resyncRequired) {
       handleResyncRequired?.(message.providerChanged !== false);
     }
     if (message?.type === desktopMessageTypes.connectionLost && document.visibilityState === 'visible') {
       handleConnectionLost?.();
     }
-  });
+  }, signal);
 }
 
 const initialObserverOptions = {
@@ -124,22 +135,26 @@ function createAssetObserver({ scanAssets, schedulePositionUpdate, onDomRemoved 
 
 export async function waitForInitialDomMutationWindow({
   documentContext = document,
+  signal,
   timeoutMs = 2500,
   windowContext = window,
 } = {}) {
   if (documentContext?.readyState && documentContext.readyState !== 'complete') {
     await Promise.race([
-      waitForEvent(windowContext, 'load'),
+      waitForEvent(windowContext, 'load', signal),
       delay(windowContext, timeoutMs),
     ]);
   }
 
+  if (signal?.aborted) return;
   await animationFrame(windowContext);
+  if (signal?.aborted) return;
   await animationFrame(windowContext);
+  if (signal?.aborted) return;
   await idle(windowContext, 250);
 }
 
-function waitForEvent(target, eventName) {
+function waitForEvent(target, eventName, signal) {
   return new Promise((resolve) => {
     if (typeof target?.addEventListener !== 'function') {
       resolve();
@@ -147,7 +162,11 @@ function waitForEvent(target, eventName) {
       return;
     }
 
-    target.addEventListener(eventName, resolve, { once: true });
+    signal?.addEventListener('abort', resolve, { once: true });
+    target.addEventListener(eventName, () => {
+      signal?.removeEventListener('abort', resolve);
+      resolve();
+    }, { once: true, signal });
   });
 }
 
@@ -173,7 +192,7 @@ function delay(windowContext, ms) {
   return new Promise((resolve) => setTimeoutFunction(resolve, ms));
 }
 
-function listenForDownloadEvents({ handleDownloadEvent, referrerBadges, updateBadgeStateBySource }) {
+function listenForDownloadEvents({ handleDownloadEvent, referrerBadges, signal, updateBadgeStateBySource }) {
   const applyEvent = typeof handleDownloadEvent === 'function'
     ? handleDownloadEvent
     : (payload) => {
@@ -184,29 +203,31 @@ function listenForDownloadEvents({ handleDownloadEvent, referrerBadges, updateBa
       });
       referrerBadges.updateByDownloadEvent(payload);
     };
-  const renderQueue = createDownloadEventRenderQueue({ applyEvent });
+  const renderQueue = createDownloadEventRenderQueue({
+    applyEvent: payload => { if (!signal?.aborted) applyEvent(payload); },
+  });
 
-  globalThis.chrome?.runtime?.onMessage?.addListener?.((message) => {
+  onRuntimeMessage((message) => {
     if (message?.type !== 'atlas-extension.download-event') {
       return;
     }
 
     renderQueue.push(message.payload);
-  });
+  }, signal);
 }
 
-function listenForOpenTabCounts({ mergeOpenReferrerCounts }) {
-  globalThis.chrome?.runtime?.onMessage?.addListener?.((message) => {
+function listenForOpenTabCounts({ mergeOpenReferrerCounts, signal }) {
+  onRuntimeMessage((message) => {
     if (message?.type !== 'atlas-extension.open-tab-counts-changed') {
       return;
     }
 
     mergeOpenReferrerCounts(message.urls ?? [], message.counts ?? {});
-  });
+  }, signal);
 }
 
-function listenForManualScanRequests({ scanAssets, schedulePositionUpdate }) {
-  globalThis.chrome?.runtime?.onMessage?.addListener?.((message, _sender, sendResponse) => {
+function listenForManualScanRequests({ scanAssets, schedulePositionUpdate, signal }) {
+  onRuntimeMessage((message, _sender, sendResponse) => {
     if (message?.type !== 'atlas-extension.manual-scan') {
       return;
     }
@@ -220,23 +241,25 @@ function listenForManualScanRequests({ scanAssets, schedulePositionUpdate }) {
     }
 
     return false;
-  });
+  }, signal);
 }
 
-function listenForAssetShortcuts({ handleAssetShortcut }) {
-  window.addEventListener('click', handleAssetShortcut, true);
-  window.addEventListener('contextmenu', handleAssetShortcut, true);
-  window.addEventListener('mousedown', handleAssetShortcut, true);
+function listenForAssetShortcuts({ handleAssetShortcut, signal }) {
+  const options = signal ? { capture: true, signal } : true;
+  window.addEventListener('click', handleAssetShortcut, options);
+  window.addEventListener('contextmenu', handleAssetShortcut, options);
+  window.addEventListener('mousedown', handleAssetShortcut, options);
 }
 
-function listenForReferrerOpenAttempts({ referrerOpenGuard }) {
-  window.addEventListener('click', referrerOpenGuard.handleBrowserEvent, true);
-  window.addEventListener('auxclick', referrerOpenGuard.handleBrowserEvent, true);
+function listenForReferrerOpenAttempts({ referrerOpenGuard, signal }) {
+  const options = signal ? { capture: true, signal } : true;
+  window.addEventListener('click', referrerOpenGuard.handleBrowserEvent, options);
+  window.addEventListener('auxclick', referrerOpenGuard.handleBrowserEvent, options);
   window.addEventListener('mousedown', (event) => {
     if (event.button === 1) {
       referrerOpenGuard.handleBrowserEvent(event);
     }
-  }, true);
+  }, options);
 }
 
 export function listenForPageLocationChanges({
@@ -245,17 +268,19 @@ export function listenForPageLocationChanges({
   refreshAssets = () => {},
   refreshDelayMs = 75,
   schedulePositionUpdate = () => {},
+  signal,
   windowContext = window,
 }) {
   let pendingRefresh = null;
   const refresh = () => {
     pendingRefresh = null;
+    if (signal?.aborted) return;
     referrerBadges.updateOpenCounts(getOpenReferrerCounts());
     refreshAssets();
     schedulePositionUpdate();
   };
   const scheduleRefresh = () => {
-    if (pendingRefresh !== null) {
+    if (pendingRefresh !== null || signal?.aborted) {
       return;
     }
 
@@ -278,9 +303,16 @@ export function listenForPageLocationChanges({
 
     return result;
   };
-  windowContext.addEventListener(locationBridgeEventName, scheduleRefresh, { passive: true });
-  windowContext.addEventListener('popstate', scheduleRefresh, { passive: true });
-  windowContext.addEventListener('hashchange', scheduleRefresh, { passive: true });
+  const wrappedPushState = windowContext.history.pushState;
+  const wrappedReplaceState = windowContext.history.replaceState;
+  windowContext.addEventListener(locationBridgeEventName, scheduleRefresh, { passive: true, signal });
+  windowContext.addEventListener('popstate', scheduleRefresh, { passive: true, signal });
+  windowContext.addEventListener('hashchange', scheduleRefresh, { passive: true, signal });
+  signal?.addEventListener('abort', () => {
+    if (pendingRefresh !== null) windowContext.clearTimeout?.(pendingRefresh);
+    if (windowContext.history.pushState === wrappedPushState) windowContext.history.pushState = originalPushState;
+    if (windowContext.history.replaceState === wrappedReplaceState) windowContext.history.replaceState = originalReplaceState;
+  }, { once: true });
 }
 
 export function listenForPageActivationChanges({
@@ -289,11 +321,13 @@ export function listenForPageActivationChanges({
   refreshAssets = () => {},
   refreshDelayMs = 75,
   schedulePositionUpdate = () => {},
+  signal,
   windowContext = window,
 }) {
   let pendingRefresh = null;
   const refresh = () => {
     pendingRefresh = null;
+    if (signal?.aborted) return;
     refreshAssets();
     referrerBadges.refreshKnownReferrers?.({
       refreshOpenCounts: true,
@@ -302,7 +336,7 @@ export function listenForPageActivationChanges({
     schedulePositionUpdate();
   };
   const scheduleRefresh = () => {
-    if (pendingRefresh !== null) {
+    if (pendingRefresh !== null || signal?.aborted) {
       return;
     }
 
@@ -314,7 +348,10 @@ export function listenForPageActivationChanges({
     }
   };
 
-  windowContext.addEventListener('focus', scheduleRefresh, { passive: true });
-  windowContext.addEventListener('pageshow', scheduleRefresh, { passive: true });
-  documentContext?.addEventListener?.('visibilitychange', scheduleVisibleRefresh, { passive: true });
+  windowContext.addEventListener('focus', scheduleRefresh, { passive: true, signal });
+  windowContext.addEventListener('pageshow', scheduleRefresh, { passive: true, signal });
+  documentContext?.addEventListener?.('visibilitychange', scheduleVisibleRefresh, { passive: true, signal });
+  signal?.addEventListener('abort', () => {
+    if (pendingRefresh !== null) windowContext.clearTimeout?.(pendingRefresh);
+  }, { once: true });
 }

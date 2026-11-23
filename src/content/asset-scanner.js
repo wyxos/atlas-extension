@@ -33,7 +33,7 @@ function collectShadowAssets(element, assetSelector, assets, visitedRoots) {
   collectAssetElements(element.shadowRoot, assetSelector, assets, visitedRoots);
 }
 
-export function watchAssetReadiness(element, onReady) {
-  element.addEventListener('load', onReady, { once: true });
-  element.addEventListener('loadedmetadata', onReady, { once: true });
+export function watchAssetReadiness(element, onReady, signal) {
+  element.addEventListener('load', onReady, { once: true, signal });
+  element.addEventListener('loadedmetadata', onReady, { once: true, signal });
 }

@@ -30,7 +30,8 @@ export async function requestActiveTabScan({
   return sendManualScanMessage({ runtime, tabId: tab.id, tabsApi });
 }
 
-function queryActiveTab({ runtime, tabsApi }) {
+export function queryActiveTab({ runtime = globalThis.chrome?.runtime, tabsApi = globalThis.chrome?.tabs } = {}) {
+  if (typeof tabsApi?.query !== 'function') return Promise.resolve(null);
   return new Promise((resolve) => {
     tabsApi.query({ active: true, currentWindow: true }, (tabs) => {
       void runtime?.lastError;
