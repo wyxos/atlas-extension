@@ -36,11 +36,12 @@ function Get-CimInstance {
   return (ConvertFrom-Json $env:ATLAS_TEST_PROCESSES)
 }
 function Get-Process { return $null }
-$retry = Confirm-UpdateLockRecovery -UpdateExitCode ${code} -Interactive $${interactive} -DryRun:$${dryRun} -AlreadyRecovered:$${recovered}
+# Exercise prompt decisions without depending on Read-Host on a redirected Windows console.
+$retry = Confirm-UpdateLockRecovery -UpdateExitCode ${code} -Interactive $${interactive} -DryRun:$${dryRun} -AlreadyRecovered:$${recovered} -ReadAnswer { ${quote(answer)} }
 Write-Host "RETRY=$retry"
 `);
   const result = spawnSync('pwsh.exe', ['-NoProfile', '-File', script], {
-    input: `${answer}\n`, encoding: 'utf8', windowsHide: true, timeout: 10000,
+    encoding: 'utf8', windowsHide: true, timeout: 10000,
     env: { ...process.env, LOCALAPPDATA: local,
       ATLAS_TEST_PROCESSES: JSON.stringify(processes.map(entry => ({ ...entry,
         CommandLine: entry.CommandLine?.replaceAll('ATLAS_TEST_LOCAL', local) ?? null }))),
@@ -126,10 +127,11 @@ test('Atlas ancestry and orphan owner children remain blocked even for read oper
   }
 });
 
-test('declining or pressing Enter leaves the lock in place', options, (t) => {
+test('declining or giving a blank answer leaves the lock in place', options, (t) => {
   for (const answer of ['', 'n']) {
     const result = runPrompt(t, { answer });
     assert.equal(result.status, 0, result.output);
+    assert.match(result.output, /Recover interrupted update and retry\? \[y\/N\]/);
     assert.match(result.output, /RETRY=False/);
     assert.equal(fs.readFileSync(result.lock, 'utf8'), '123456');
   }
@@ -168,7 +170,7 @@ test('the launcher retries once after confirmation and keeps updater arguments a
 $script:checkedRecovery = (Get-Item Function:Confirm-UpdateLockRecovery).ScriptBlock
 function Confirm-UpdateLockRecovery {
   param([int]$UpdateExitCode, [switch]$DryRun, [switch]$AlreadyRecovered)
-  & $script:checkedRecovery @PSBoundParameters -Interactive $true -RecoverAction { Write-Host 'RECOVERY_CHECKED' }
+  & $script:checkedRecovery @PSBoundParameters -Interactive $true -ReadAnswer { $env:ATLAS_TEST_ANSWER } -RecoverAction { Write-Host 'RECOVERY_CHECKED' }
 }
 `);
   const runner = path.join(directory, 'runner.ps1');
@@ -184,8 +186,9 @@ exit $LASTEXITCODE
 `);
   for (const [answer, retryCode, expectedCalls, expectedExit] of [['y', 0, 2, 0], ['y', 73, 2, 73], ['', 0, 1, 73]]) {
     const result = spawnSync('pwsh.exe', ['-NoProfile', '-File', runner], {
-      input: `${answer}\n`, encoding: 'utf8', windowsHide: true, timeout: 10000,
-      env: { ...process.env, LOCALAPPDATA: path.join(directory, 'local'), ATLAS_TEST_RETRY_CODE: String(retryCode) },
+      encoding: 'utf8', windowsHide: true, timeout: 10000,
+      env: { ...process.env, LOCALAPPDATA: path.join(directory, 'local'),
+        ATLAS_TEST_ANSWER: answer, ATLAS_TEST_RETRY_CODE: String(retryCode) },
     });
     assert.equal(result.error, undefined);
     assert.equal(result.status, expectedExit, result.stdout + result.stderr);
@@ -206,7 +209,7 @@ test('a locked summary transcript cannot prevent the launcher recovery prompt', 
 $script:checkedRecovery = (Get-Item Function:Confirm-UpdateLockRecovery).ScriptBlock
 function Confirm-UpdateLockRecovery {
   param([int]$UpdateExitCode, [switch]$DryRun, [switch]$AlreadyRecovered)
-  & $script:checkedRecovery @PSBoundParameters -Interactive $true -RecoverAction { Write-Host 'RECOVERY_CHECKED' }
+  & $script:checkedRecovery @PSBoundParameters -Interactive $true -ReadAnswer { 'y' } -RecoverAction { Write-Host 'RECOVERY_CHECKED' }
 }
 `);
   const runner = path.join(directory, 'runner.ps1');
@@ -224,7 +227,7 @@ exit $LASTEXITCODE
 `);
   const local = path.join(directory, 'local');
   const result = spawnSync('pwsh.exe', ['-NoProfile', '-File', runner], {
-    input: 'y\n', encoding: 'utf8', windowsHide: true, timeout: 10000,
+    encoding: 'utf8', windowsHide: true, timeout: 10000,
     env: { ...process.env, LOCALAPPDATA: local },
   });
   assert.equal(result.error, undefined);
