@@ -1,5 +1,6 @@
 import { loadBuildEnv, runRelease } from '../src/release-core.mjs';
 import { buildCatalogArchive, publishCatalogArchive, validateCatalogHost } from './release-catalog.mjs';
+import { refreshConfiguredUnpackedExtensions } from './refresh-unpacked-extension.mjs';
 
 const root = process.cwd();
 const argv = process.argv.slice(2);
@@ -26,3 +27,5 @@ if (argv[0] === '--publish-existing') {
     });
   }
 }
+
+await refreshConfiguredUnpackedExtensions(root);

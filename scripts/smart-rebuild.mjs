@@ -45,6 +45,10 @@ try {
     };
   }
   await runIsolatedUpdate({ stateDirectory, dryRun, repos: prepared, ...catalog });
+  if (!dryRun) {
+    const { refreshConfiguredUnpackedExtensions } = await import('./refresh-unpacked-extension.mjs');
+    await refreshConfiguredUnpackedExtensions(extensionRoot);
+  }
 } catch (error) {
   terminal.line(`Stopped: ${error.message}`, 'red');
   process.exitCode ??= 1;

@@ -111,7 +111,16 @@ Desktop before rerunning the updater.
    the checked Stable Extension output to the catalog after local build cleanup.
    Existing versions are immutable. If publication fails, launch the shortcut again
    to retry publication from the retained, verified output. Profiles using the signed feed
-   receive published updates through the browser. Reload unpacked copies separately.
+   receive published updates through the browser. To refresh selected local unpacked
+   copies after a successful managed update or standalone release, set
+   `ATLAS_EXTENSION_UNPACKED_CONFIG` in `.env` to a private JSON file with
+   `catalogUrl` (the HTTPS catalog base URL) and `extensionPaths` (an array of absolute
+   local folders shown under **Loaded from** in Brave). The refresh uses the private
+   catalog's HTTPS feed and ZIP, preserves each folder path, and keeps a sibling
+   `.atlas-previous` backup. Click **Reload** in each profile to activate the new
+   files. Run `scripts/update-unpacked-extension.ps1 -Configuration <file>` to
+   refresh on another PC or retry independently of publication. Append `-WhatIf`
+   to see which folders would change.
    Normal package download caches and updater state remain available for future runs.
 
 Commit desired source updates to local main before rebuilding, or use the commit
