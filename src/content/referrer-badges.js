@@ -10,6 +10,7 @@ import { resolveStateFileId } from './state-file-id.js';
 
 export function createReferrerBadgeManager({
   decorateAsset = (asset) => asset,
+  dismissedBadgeElements = new WeakSet(),
   getCurrentPageUrl = () => globalThis.location?.href ?? '',
   getOverlayController,
   getVisibleRect,
@@ -179,6 +180,7 @@ export function createReferrerBadgeManager({
     }
 
     statesById.set(id, nextState);
+    if (dismissedBadgeElements.has(element)) return;
 
     const displayState = isWidgetHidden(asset) ? null : resolveDisplayState(asset, nextState);
 
@@ -282,6 +284,11 @@ export function createReferrerBadgeManager({
       for (const element of assetIds.keys()) remove(element);
       openCounts = {};
     },
+    finishDismissal(id) {
+      renderedIds.delete(id);
+      restoreOpacity(elementsById.get(id));
+    },
+    getElement: (id) => elementsById.get(id),
     getKnownReferrerUrls,
     positionKnown,
     refreshImageWidgets() {

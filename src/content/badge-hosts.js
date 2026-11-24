@@ -136,6 +136,17 @@ export function createBadgeHostManager({
   }
 
   return {
+    async fadeOut(id, element) {
+      const host = hostsById.get(id)?.host;
+      if (!host) return;
+
+      focusMedia(element);
+
+      if (host.animate && !documentContext.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+        await host.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease-out', fill: 'forwards' })
+          .finished.catch(() => {});
+      }
+    },
     placeBadge,
     remove,
     setVisible(visible) {
@@ -149,6 +160,24 @@ export function createBadgeHostManager({
 
   function applyHostVisibility(host) {
     host.style.display = isVisible ? 'block' : 'none';
+  }
+}
+
+function focusMedia(element) {
+  const target = element.closest('a[href], [tabindex]') ?? element;
+  const needsTabIndex = target.tabIndex < 0 && !target.hasAttribute('tabindex');
+  if (needsTabIndex) target.setAttribute('tabindex', '-1');
+  target.focus({ preventScroll: true });
+  if (!needsTabIndex) return;
+
+  // Removing the temporary tabindex while the media has focus blurs it.
+  const cleanUp = () => {
+    if (target.getAttribute('tabindex') === '-1') target.removeAttribute('tabindex');
+  };
+  if (target.getRootNode().activeElement === target) {
+    target.addEventListener('blur', cleanUp, { once: true });
+  } else {
+    cleanUp();
   }
 }
 

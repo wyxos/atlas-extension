@@ -1,5 +1,5 @@
 <script setup>
-import { ChevronDown, ExternalLink, Layers, LoaderCircle, RotateCcw, Settings, Timer, Trash2, X } from "@lucide/vue";
+import { ChevronDown, ExternalLink, EyeOff, Layers, LoaderCircle, RotateCcw, Settings, Timer, Trash2, X } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import ExtensionDialog from "./ExtensionDialog.vue";
 import { closeTabModes } from "../shared/close-tab-preferences.js";
@@ -10,7 +10,7 @@ const props = defineProps({
   portalTarget: { type: null, default: null },
   returnFocus: { type: null, default: null },
 });
-const emit = defineEmits(["batch-toggle", "cancel", "close-mode-change", "delete", "open-file", "placement-reset"]);
+const emit = defineEmits(["batch-toggle", "cancel", "close-mode-change", "delete", "dismiss", "open-file", "placement-reset"]);
 const deleteButton = ref(null);
 const closeButton = ref(null);
 const closeTabExpanded = ref(true);
@@ -150,6 +150,16 @@ watch(() => props.badge?.canDeleteFile, available => {
       <p v-if="badge?.widgetPlacementError" class="atlas-widget-option-error" role="status">
         {{ badge.widgetPlacementError }}
       </p>
+
+      <button
+        type="button"
+        class="atlas-widget-option"
+        aria-description="Hidden until the page is refreshed"
+        @click="emit('dismiss')"
+      >
+        <EyeOff :size="16" aria-hidden="true" />
+        <span>Hide this widget</span>
+      </button>
 
       <div v-if="badge?.canDeleteFile" class="atlas-widget-option-danger">
         <button

@@ -224,13 +224,25 @@ export function getOverlayStyles() {
       font: 600 11px/1.2 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       height: 50px;
       justify-content: center;
-      overflow: hidden;
       padding: 5px 5px 8px;
       pointer-events: none;
       position: fixed;
       transform: translate(-100%, -100%);
       width: 40px;
       z-index: 2147483647;
+    }
+
+    [data-atlas-referrer-badge] .atlas-referrer-dismiss {
+      background: var(--background);
+      bottom: calc(100% + 2px);
+      height: 24px;
+      position: absolute;
+      right: 0;
+      width: 24px;
+    }
+
+    @media (pointer: coarse) {
+      [data-atlas-referrer-badge] .atlas-referrer-dismiss { height: 44px; width: 44px; }
     }
 
     .atlas-referrer-status {

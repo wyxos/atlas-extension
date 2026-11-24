@@ -2,6 +2,7 @@
 import {
   ExternalLink,
   Focus,
+  X,
 } from "@lucide/vue";
 import { computed } from "vue";
 import { reactionOptions, reactionStatusLabel } from "./reaction-options.js";
@@ -12,6 +13,7 @@ const props = defineProps({
     required: true,
   },
 });
+defineEmits(['dismiss']);
 
 const iconSize = 30;
 
@@ -49,6 +51,18 @@ function progressClass(badge) {
     :data-atlas-asset-source="badge.source"
     :style="badge.style"
   >
+    <button
+      type="button"
+      class="atlas-static-icon atlas-referrer-dismiss"
+      aria-label="Hide this widget"
+      aria-description="Hidden until the page is refreshed"
+      title="Hide this widget"
+      @click.stop.prevent="$emit('dismiss')"
+      @mousedown.middle.stop.prevent
+      @auxclick.stop.prevent
+    >
+      <X :size="14" aria-hidden="true" />
+    </button>
     <div class="atlas-referrer-status">
       <span
         v-if="status"

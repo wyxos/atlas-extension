@@ -42,6 +42,7 @@ const assetsById = new Map();
 const batchContextsById = new Map();
 const badgeStatesById = new Map();
 const elementsById = new Map();
+const dismissedBadgeElements = new WeakSet();
 const performanceDiagnostics = createPerformanceDiagnostics();
 let openReferrerCounts = {};
 let scheduledScan = null;
@@ -74,6 +75,7 @@ const batchProviderState = createBatchProviderState({
   savePreference: updateBatchProviderPreferenceViaBackground,
 });
 const referrerBadges = createReferrerBadgeManager({
+  dismissedBadgeElements,
   decorateAsset: (asset) => decorateReferrerWithMatchIdentity({ asset, preferences: getCurrentAssetSourcePreferences() }),
   getCurrentPageUrl: () => window.location.href,
   getOverlayController,
@@ -131,6 +133,7 @@ function getOverlayController() {
     onCollectionDismiss: galleryRuntime.dismiss,
     onBatchToggle: handleBadgeBatchToggle,
     onCloseModeChange: handleBadgeCloseModeChange,
+    onDismissBadge: dismissBadge,
     onDelete: badgeFileActions.handleDelete,
     onOpenFile: badgeFileActions.handleOpenFile,
     onPlacementChange: widgetPlacement.change,
@@ -168,6 +171,15 @@ function removeBadge(element) {
   elementsById.delete(id);
 }
 function isWidgetHidden(asset) { return imageWidgetsHidden && asset.type === 'image'; }
+async function dismissBadge(id) {
+  const element = elementsById.get(id) ?? referrerBadges.getElement(id);
+  if (!element || dismissedBadgeElements.has(element)) return;
+  dismissedBadgeElements.add(element);
+  await badgeHosts.fadeOut(id, element);
+  overlayController?.removeBadge(id);
+  badgeHosts.remove(id);
+  referrerBadges.finishDismissal(id);
+}
 function setImageWidgetsHidden(hidden) {
   if (imageWidgetsHidden === hidden) return;
   imageWidgetsHidden = hidden;
@@ -239,6 +251,7 @@ function renderBadgeState(id, nextState) {
   presentAssetBadge(id, asset, element, getVisibleRect(element), nextState);
 }
 function presentAssetBadge(id, asset, element, visibleRect, nextState) {
+  if (dismissedBadgeElements.has(element)) return;
   if (visibleRect === null || isWidgetHidden(asset)) {
     overlayController?.removeBadge(id);
     badgeHosts.remove(id);

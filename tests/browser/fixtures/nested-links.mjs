@@ -41,8 +41,10 @@ export async function nestedLinksFixture(runtimeId) {
         const name = url.pathname.split('/').at(-1);
         const links = name === 'a' ? [1, 2, 3, 4] : name === '2' ? [1, 3] : [];
         const cards = links.map(number => `<a id="link-${number}" href="/pages/${number}" target="_blank" rel="opener"><img width="240" height="140" src="/media/thumb-${number}.svg" alt="Link ${number}"></a>`).join('');
+        const files = name === 'dismissal' ? [1, 2].map(number => `<div id="asset-${number}"><img width="240" height="140" src="/media/full-3.svg" alt="File ${number}"></div>`).join('')
+          : '<img id="file-3" width="240" height="140" src="/media/full-3.svg" alt="File 3">';
         response.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
-        response.end(`<!doctype html><html><head><title>Atlas nested links fixture</title><style>body{margin:20px;font-family:sans-serif}main{display:flex;flex-wrap:wrap;gap:16px}a{display:block;width:240px}img{display:block}</style></head><body><h1>Tab ${name.toUpperCase()}</h1><main>${cards || '<img id="file-3" width="240" height="140" src="/media/full-3.svg" alt="File 3">'}</main></body></html>`);
+        response.end(`<!doctype html><html><head><title>Atlas nested links fixture</title><style>body{margin:20px;font-family:sans-serif}main{display:flex;flex-wrap:wrap;gap:16px}a{display:block;width:240px}img{display:block}</style></head><body><h1>Tab ${name.toUpperCase()}</h1><main>${cards || files}</main></body></html>`);
         return;
       }
       const body = await readBody(request);

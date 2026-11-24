@@ -29,6 +29,7 @@ export function createAssetOverlay(shadowRoot, options = {}) {
         onBatchToggle: options.onBatchToggle,
         onCloseModeChange: options.onCloseModeChange,
         onDelete: options.onDelete,
+        onDismissBadge: options.onDismissBadge,
         onOpenFile: options.onOpenFile,
         onPlacementChange: options.onPlacementChange,
         onPlacementReset: options.onPlacementReset,

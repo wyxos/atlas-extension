@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import AssetBadge from "./AssetBadge.vue";
 import AssetSheet from "./AssetSheet.vue";
 import ReactionUpdateDialog from "./ReactionUpdateDialog.vue";
@@ -32,7 +32,7 @@ const props = defineProps({
   },
 });
 
-defineEmits(["dismiss-error", "batch-toggle", "close-mode-change", "confirm", "delete", "open-file", "placement-change", "placement-reset", "rate", "react", "reaction-confirm"]);
+const emit = defineEmits(["dismiss-badge", "dismiss-error", "batch-toggle", "close-mode-change", "confirm", "delete", "open-file", "placement-change", "placement-reset", "rate", "react", "reaction-confirm"]);
 const settingsAsset = shallowRef(null);
 const settingsOpen = ref(false);
 const settingsTrigger = shallowRef(null);
@@ -46,6 +46,15 @@ function openSettings(badge, trigger) {
   settingsAsset.value = { id: badge.id, source: badge.source };
   settingsTrigger.value = trigger;
   settingsOpen.value = true;
+}
+async function dismissSettingsBadge() {
+  const badge = settingsBadge.value;
+  if (!badge) return;
+  settingsOpen.value = false;
+  await nextTick();
+  // Let the dialog finish restoring focus before moving it to the media.
+  await nextTick();
+  emit('dismiss-badge', badge.id);
 }
 </script>
 
@@ -69,6 +78,7 @@ function openSettings(badge, trigger) {
       <ReferrerAssetBadge
         v-if="badge.variant === 'referrer'"
         :badge="badge"
+        @dismiss="emit('dismiss-badge', badge.id)"
       />
       <AssetBadge
         v-else
@@ -83,6 +93,7 @@ function openSettings(badge, trigger) {
       <ReferrerAssetBadge
         v-if="badge.variant === 'referrer'"
         :badge="badge"
+        @dismiss="emit('dismiss-badge', badge.id)"
       />
       <AssetBadge
         v-else
@@ -103,6 +114,7 @@ function openSettings(badge, trigger) {
     @cancel="settingsOpen = false"
     @close-mode-change="$emit('close-mode-change', { mode: $event })"
     @delete="$emit('delete', { id: settingsBadge.id })"
+    @dismiss="dismissSettingsBadge"
     @open-file="$emit('open-file', { id: settingsBadge.id, ...($event === false ? { activate: false } : {}) })"
     @placement-reset="$emit('placement-reset', { id: settingsBadge.id })"
   />

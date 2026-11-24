@@ -35,6 +35,85 @@ after(async () => {
 });
 
 for (const width of [1280, 460]) {
+  test(`dismisses only the chosen widget at ${width}px`, { timeout: 60_000 }, async t => {
+    const reducedMotion = width === 460;
+    const context = await chromium.launchPersistentContext('', { channel: 'chromium', headless: true,
+      reducedMotion: reducedMotion ? 'reduce' : 'no-preference', hasTouch: reducedMotion,
+      viewport: { width, height: 850 }, args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`] });
+    t.after(() => context.close());
+    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+    const options = await context.newPage();
+    await options.goto(`chrome-extension://${new URL(worker.url()).hostname}/options.html`);
+    const connected = fixture.connected();
+    assert.equal((await options.evaluate(() => globalThis.chrome.runtime.sendMessage({ type: 'atlas-extension.desktop.pair' }))).ok, true);
+    await connected;
+
+    const page = await context.newPage();
+    await page.goto(`${fixture.origin}/pages/dismissal`);
+    const host = '[data-atlas-extension-badge-host]';
+    const first = page.locator('#asset-1');
+    const second = page.locator('#asset-2');
+    await second.locator(host).waitFor();
+    await first.getByRole('button', { name: 'Widget options' }).click();
+    const hide = page.getByRole('button', { name: 'Hide this widget' });
+    await hide.waitFor();
+    await recordDismissalMotion(first.locator(host));
+    await hide.press('Enter');
+    await first.locator(host).waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => globalThis.dismissalMotion), !reducedMotion);
+    assert.equal(await first.locator('img').count(), 1);
+    assert.equal(await first.locator('img').evaluate(img => img === document.activeElement ? 'media' : document.activeElement?.tagName), 'media');
+    const reacted = fixture.nextReaction();
+    await second.getByRole('button', { name: 'Like', exact: true }).click();
+    await reacted;
+    fixture.push('downloading', 42, { reaction: true });
+    await second.getByText('downloading · 42%').waitFor();
+    assert.equal(await first.locator(host).count(), 0);
+    await page.reload();
+    await first.locator(host).waitFor();
+
+    const ready = fixture.nextStatus(body => JSON.stringify(body).includes('/pages/4'));
+    await page.goto(`${fixture.origin}/pages/a`);
+    await ready;
+    const link = page.locator('#link-3');
+    const targetOpened = page.waitForEvent('popup');
+    await link.click();
+    await (await targetOpened).waitForLoadState();
+    await assertBadge(page, 3, 'Open in another tab', 0);
+    await page.bringToFront();
+    const opened = page.waitForEvent('popup');
+    await page.locator('#link-2').click();
+    await (await opened).waitForLoadState();
+    await page.bringToFront();
+    await assertBadge(page, 2, 'Open in another tab', 0);
+    const pageCount = context.pages().length;
+    await recordDismissalMotion(link.locator(host));
+    await link.getByRole('button', { name: 'Hide this widget' }).click();
+    await link.locator(host).waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => globalThis.dismissalMotion), !reducedMotion);
+    assert.equal(await link.locator('img').evaluate(img => img.style.opacity), '');
+    assert.equal(await link.evaluate(anchor => anchor === document.activeElement), true);
+    assert.equal(context.pages().length, pageCount);
+    assert.equal(await page.getByRole('alertdialog').count(), 0);
+    await assertBadge(page, 2, 'Open in another tab', 0);
+    assert.deepEqual(fixture.unexpected, []);
+  });
+}
+
+function recordDismissalMotion(host) {
+  return host.evaluate(element => {
+    globalThis.dismissalMotion = false;
+    const watchFrame = () => {
+      if (!element.isConnected) return;
+      const opacity = Number(globalThis.getComputedStyle(element).opacity);
+      if (opacity > 0 && opacity < 1) globalThis.dismissalMotion = true;
+      globalThis.requestAnimationFrame(watchFrame);
+    };
+    globalThis.requestAnimationFrame(watchFrame);
+  });
+}
+
+for (const width of [1280, 460]) {
   test(`downloaded file opens preserve the middle-click intent at ${width}px`, { timeout: 60_000 }, async t => {
     const context = await chromium.launchPersistentContext('', { channel: 'chromium', headless: true,
       viewport: { width, height: 850 }, args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`] });

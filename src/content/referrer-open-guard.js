@@ -53,6 +53,7 @@ export function createReferrerOpenGuard({
 }
 
 function resolveAnchor(event) {
+  if (event?.composedPath?.().some(node => node.matches?.('.atlas-referrer-dismiss'))) return null;
   const target = event?.target;
   const anchor = target?.closest?.('a[href]');
 
