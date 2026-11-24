@@ -17,7 +17,7 @@ import { buildPlan } from './build-plan.mjs';
 import { updateTimings } from './timings.mjs';
 import { readRustTestTimings } from './rust-test-timings.mjs';
 import { clearInstallerTimingReports, readInstallerTimings, readInstalledReopenTiming } from './installer-timings.mjs';
-import { desktopPreparationChecks, desktopCheckLabels, frontendOnlyChecks, DesktopChecksFailure, runDesktopCheckBranches, usesSeparateDesktopChecks } from './desktop-checks.mjs';
+import { desktopCheckLabels, frontendOnlyChecks, DesktopChecksFailure, runDesktopCheckBranches, planDesktopChecks } from './desktop-checks.mjs';
 import { observeCompilerCache } from './compiler-metrics.mjs';
 import { catalogBuildDirectory, catalogCheckpoint, publishPendingCatalog } from './catalog-publication.mjs';
 
@@ -127,8 +127,8 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
   await publishCatalogCheckpoint();
   if (!plans.some((repo) => repo.needed)) { log('Complete. Nothing outstanding.'); return plans; }
   const desktop = plans.find((repo) => repo.kind === 'desktop' && repo.needed);
-  const separateDesktopChecks = desktop && usesSeparateDesktopChecks(
-    JSON.parse(git(desktop.root, ['show', `${desktop.head}:package.json`])).scripts);
+  const desktopValidation = desktop && planDesktopChecks(
+    JSON.parse(git(desktop.root, ['show', `${desktop.head}:package.json`])).scripts ?? {});
   fs.mkdirSync(stateDirectory, { recursive: true });
   const workspaceParent = path.join(stateDirectory, 'workspaces');
   fs.mkdirSync(workspaceParent, { recursive: true });
@@ -161,15 +161,15 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
     const desktopSourceCheck = repo.kind === 'desktop' && script === 'check';
     // A cold checkout otherwise launches a jsdom worker for nearly every CPU;
     // module transforms contend and short router tests time out before running.
-    const reportFile = script === 'test:rust' ? path.join(path.dirname(logFile),
+    const reportFile = script === 'test:rust' && desktopValidation.rustTimings ? path.join(path.dirname(logFile),
       `rust-test-timings${++rustAttempt === 1 ? '' : '-' + rustAttempt}.json`) : undefined;
     let fresh = true;
     if (reportFile) {
       try { fs.unlinkSync(reportFile); } catch (error) { fresh = error.code === 'ENOENT'; }
     }
     const testReport = reportFile?.replaceAll("'", "''");
-    const options = script === 'test:unit' ? ' -- --maxWorkers=4'
-      : script === 'test:rust' ? ` -- '--timings=${testReport}'` : '';
+    const options = ['test:unit', 'test:web'].includes(script) ? ' -- --maxWorkers=4'
+      : reportFile ? ` -- '--timings=${testReport}'` : '';
     const started = performance.now();
     const action = () => run('pwsh.exe', ['-NoProfile', '-Command', `& npm.cmd run ${script}${options}; exit $LASTEXITCODE`], repo.snapshot,
       { frontendOnly: !desktopSourceCheck && frontendOnlyChecks.includes(script) });
@@ -231,12 +231,12 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
       }
     } });
   }
-  if (desktop && !separateDesktopChecks) steps.push({ title: 'Desktop: prepare provider test snapshots', action: async () => {
+  if (desktopValidation?.providerTests) steps.push({ title: 'Desktop: prepare provider test snapshots', action: async () => {
     const sources = await prepareProviderTestSnapshots({ desktop, workspace, run: runFrontend, env: environment });
     if (sources) environment.ATLAS_TEST_PROVIDER_SOURCES = JSON.stringify(sources);
   } });
   for (const repo of plans.filter((item) => item.needed)) {
-    const checks = repo.kind === 'desktop' ? separateDesktopChecks ? [] : desktopPreparationChecks : ['check'];
+    const checks = repo.kind === 'desktop' ? desktopValidation.preparation : ['check'];
     const labels = { ...desktopCheckLabels, check: 'validate' };
     repo.checkStart = steps.length;
     repo.repairAttempts = 0;
@@ -267,7 +267,7 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
         action: async () => {
           step.rustTests = undefined;
           repo.validatedTree = undefined;
-          const sourceTree = separateDesktopChecks ? snapshot(repo.snapshot).tree : undefined;
+          const sourceTree = desktopValidation.sourceCheck ? snapshot(repo.snapshot).tree : undefined;
           await runDesktopCheckBranches(async check => {
             const title = `${repo.name}: ${labels[check]}`;
             const started = performance.now();
@@ -276,7 +276,7 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
             await timings.stage(title, () => npm(check, repo, value => { step.rustTests = value; }, value => { compilerCache = value; }),
               () => ({ ...(check === 'test:rust' ? { rustTests: step.rustTests } : {}), compilerCache }));
             log(`  OK  ${labels[check]} (${Math.round((performance.now() - started) / 1000)}s)`, 'green');
-          }, separateDesktopChecks);
+          }, desktopValidation.branches);
           await saveRepair(repo);
           repo.validatedTree = sourceTree;
         } };

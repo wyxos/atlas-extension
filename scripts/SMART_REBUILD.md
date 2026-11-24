@@ -91,14 +91,16 @@ Desktop before rerunning the updater.
    delegates removal of temporary source and dependencies to the storage manager.
    Cleanup waits for native leases to end; closing the updater scope can leave
    snapshots protected by surviving child processes for later managed recovery.
-5. Run validation in the captured checkouts. Desktop runs `npm run check` for
-   source validation and `npm run build:desktop:dev` to build and verify the web
-   bundle. Both gates must pass before building the NSIS installer. Captured
-   Desktop revisions with the older test commands retain their original
-   validation and receive frozen provider test sources when required. Desktop's
-   `EXTENSION_SOURCE` points to the captured Extension snapshot. Build Extension
-   stable output and install Desktop through the existing graceful shutdown and
-   silent install flow.
+5. Run validation in the captured checkouts. Current Desktop revisions run
+   `npm run check`, `npm run build:desktop:dev`, `npm run test:web`, and
+   `npm run test:rust` before building the NSIS installer. The updater checks
+   these script declarations and the required asset preparation scripts before
+   creating a build scope. A missing npm script stops the update without
+   starting automatic source repair. Older captured revisions retain their
+   original validation commands. Desktop receives frozen provider test sources
+   when required, and `EXTENSION_SOURCE` points to the captured Extension
+   snapshot. Build Extension stable output and install Desktop through the
+   existing graceful shutdown and silent install flow.
 6. Publish Extension to the existing `dist\atlas-extension-stable-validation`
    directory only after a successful build and verified copy. Sibling staging and
    backup directories recover an interrupted replacement. An Extension-only change

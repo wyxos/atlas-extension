@@ -84,6 +84,8 @@ export function canRepairFailure(error) {
   // is infrastructure failure even when every Rust assertion passed. Source
   // repair cannot restore that scope's leases or authenticate a replacement.
   const diagnostics = error.diagnostics ?? '';
+  // A script mismatch belongs to the updater or captured manifest contract.
+  if (/^npm (?:ERR!|error) Missing script:/mi.test(diagnostics)) return false;
   // Fixture downloads fail before Rust tests run; source edits cannot repair
   // a remote asset or network outage and must not consume Codex attempts.
   if (fixtureNetworkFailure(error) || fixtureStorageFailure(error)) return false;
