@@ -66,6 +66,7 @@ for (const width of [1280, 460]) {
     const reacted = fixture.nextReaction();
     await second.getByRole('button', { name: 'Like', exact: true }).click();
     await reacted;
+    await second.locator('button[data-reaction="like"][aria-pressed="true"]:not([disabled])').waitFor();
     fixture.push('downloading', 42, { reaction: true });
     await second.getByText('downloading · 42%').waitFor();
     assert.equal(await first.locator(host).count(), 0);
