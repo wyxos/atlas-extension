@@ -1,6 +1,7 @@
 import { getDomain } from 'tldts';
 
 export const pageExclusionsKey = 'atlasExtensionPageExclusions';
+export const imageWidgetExclusionScope = 'image-widgets';
 
 function parseWebUrl(value) {
   if (typeof value !== 'string') return null;
@@ -22,9 +23,9 @@ export function getExclusionDomain(value) {
 }
 
 function normalizeRule(rule) {
-  if (rule?.scope === 'url') {
+  if (rule?.scope === 'url' || rule?.scope === imageWidgetExclusionScope) {
     const value = normalizeExclusionUrl(rule.value);
-    return value ? { scope: 'url', value } : null;
+    return value ? { scope: rule.scope, value } : null;
   }
   if (rule?.scope === 'domain' && typeof rule.value === 'string' && !/[/\\?#@\s]/.test(rule.value)) {
     const url = parseWebUrl(`https://${rule.value}`);
@@ -45,6 +46,11 @@ export function findPageExclusion(rules, value) {
   return rules.find(rule => rule.scope === 'domain' && (host === rule.value || host.endsWith(`.${rule.value}`)))
     ?? rules.find(rule => rule.scope === 'url' && url.href === rule.value)
     ?? null;
+}
+
+export function areImageWidgetsHidden(rules, value) {
+  const url = normalizeExclusionUrl(value);
+  return url !== null && rules.some(rule => rule.scope === imageWidgetExclusionScope && rule.value === url);
 }
 
 export async function loadPageExclusions(chromeApi = globalThis.chrome) {

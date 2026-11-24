@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  areImageWidgetsHidden, imageWidgetExclusionScope,
   findPageExclusion, getExclusionDomain, normalizeExclusionUrl, loadPageExclusions,
   observePageExclusions, pageExclusionsKey, setPageExclusion,
 } from '../src/shared/page-exclusions.js';
@@ -48,11 +49,18 @@ test('rules persist locally, emit changes, and can be removed independently', as
   const stop = observePageExclusions(change => changes.push(change), chromeApi);
   const url = { scope: 'url', value: 'https://example.com/' };
   const domain = { scope: 'domain', value: 'example.com' };
+  const imageWidgets = { scope: imageWidgetExclusionScope, value: url.value };
   await setPageExclusion(url, true, chromeApi);
+  await setPageExclusion(imageWidgets, true, chromeApi);
   await setPageExclusion(domain, true, chromeApi);
   await setPageExclusion(url, false, chromeApi);
+  assert.equal(areImageWidgetsHidden(await loadPageExclusions(chromeApi), url.value), true);
+  assert.equal(areImageWidgetsHidden([imageWidgets], `${url.value}#other`), false);
+  assert.equal(findPageExclusion([imageWidgets], url.value), null);
   stop();
   await setPageExclusion(domain, false, chromeApi);
-  assert.deepEqual(changes, [[url], [url, domain], [domain]]);
+  assert.deepEqual(await loadPageExclusions(chromeApi), [imageWidgets]);
+  await setPageExclusion(imageWidgets, false, chromeApi);
+  assert.deepEqual(changes, [[url], [url, imageWidgets], [url, imageWidgets, domain], [imageWidgets, domain]]);
   assert.deepEqual(await loadPageExclusions(chromeApi), []);
 });

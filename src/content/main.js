@@ -49,6 +49,7 @@ let scheduledPositionUpdate = null;
 let nextAssetId = 0;
 let overlayController = null;
 let activity = null;
+let imageWidgetsHidden = false;
 let contentInterests;
 let galleryRuntime;
 const badgeHosts = createBadgeHostManager();
@@ -77,6 +78,7 @@ const referrerBadges = createReferrerBadgeManager({
   getCurrentPageUrl: () => window.location.href,
   getOverlayController,
   getVisibleRect: getReferrerVisibleRect,
+  isWidgetHidden,
   placeBadge: (id, element, asset) => badgeHosts.placeBadge(id, element, asset, {
     variant: 'referrer',
     viewportPadding,
@@ -165,6 +167,17 @@ function removeBadge(element) {
   badgeStatesById.delete(id);
   elementsById.delete(id);
 }
+function isWidgetHidden(asset) { return imageWidgetsHidden && asset.type === 'image'; }
+function setImageWidgetsHidden(hidden) {
+  if (imageWidgetsHidden === hidden) return;
+  imageWidgetsHidden = hidden;
+  for (const [id, asset] of assetsById) {
+    if (asset.type !== 'image') continue;
+    const element = elementsById.get(id);
+    presentAssetBadge(id, asset, element, getVisibleRect(element), badgeStatesById.get(id));
+  }
+  referrerBadges.refreshImageWidgets();
+}
 function syncAsset(element) {
   if (!activity) return false;
   const rawAsset = describeAssetElement(element);
@@ -201,22 +214,12 @@ function syncAsset(element) {
   } else {
     badgeStatesById.set(id, nextBadgeState);
   }
-  if (visibleRect === null) {
-    overlayController?.removeBadge(id);
-    badgeHosts.remove(id);
-    return true;
+  presentAssetBadge(id, asset, element, visibleRect, nextBadgeState);
+  if (visibleRect !== null) {
+    statusChecks.queueAssetStatusCheck(asset.source, {
+      matchItem: statusMatchItemForAsset(asset, 'asset'),
+    });
   }
-  getOverlayController().upsertBadge(
-    id,
-    createAssetBadgePresentation({
-      asset, badgeHosts, closeTab: closeTabMode.presentationState(), element, id,
-      placement: widgetPlacement.placementForCurrentSite(),
-      state: nextBadgeState, viewportPadding, visibleRect,
-    }),
-  );
-  statusChecks.queueAssetStatusCheck(asset.source, {
-    matchItem: statusMatchItemForAsset(asset, 'asset'),
-  });
   return true;
 }
 function updateBadgeState(id, nextState) {
@@ -232,9 +235,11 @@ function renderBadgeState(id, nextState) {
   if (element === undefined || asset === undefined) {
     return;
   }
-  const visibleRect = getVisibleRect(element);
   badgeStatesById.set(id, nextState);
-  if (visibleRect === null) {
+  presentAssetBadge(id, asset, element, getVisibleRect(element), nextState);
+}
+function presentAssetBadge(id, asset, element, visibleRect, nextState) {
+  if (visibleRect === null || isWidgetHidden(asset)) {
     overlayController?.removeBadge(id);
     badgeHosts.remove(id);
     return;
@@ -375,7 +380,7 @@ function stopAtlasPage() {
   document.getElementById('atlas-extension-reload-notice')?.remove();
   openReferrerCounts = {};
 }
-bindPageExclusionLifecycle({ start: createPageContentSession({
+bindPageExclusionLifecycle({ setImageWidgetsHidden, start: createPageContentSession({
   start(controller, session) {
     activity = controller;
     ({ contentInterests, galleryRuntime } = session);

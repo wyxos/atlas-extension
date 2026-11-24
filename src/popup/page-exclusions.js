@@ -1,6 +1,8 @@
 import {
+  areImageWidgetsHidden,
   findPageExclusion,
   getExclusionDomain,
+  imageWidgetExclusionScope,
   loadPageExclusions,
   normalizeExclusionUrl,
   observePageExclusions,
@@ -12,6 +14,8 @@ export function initializePageExclusions({ onScanAvailabilityChange }) {
   const urlButton = document.querySelector('#atlas-popup-exclude-url');
   const domainButton = document.querySelector('#atlas-popup-exclude-domain');
   const includeButton = document.querySelector('#atlas-popup-include-page');
+  const imageButton = document.querySelector('#atlas-popup-toggle-image-widgets');
+  const imageLabel = document.querySelector('#atlas-popup-image-widgets-label');
   const urlTarget = document.querySelector('#atlas-popup-exclude-url-target');
   const domainTarget = document.querySelector('#atlas-popup-exclude-domain-target');
   const status = document.querySelector('#atlas-popup-page-status');
@@ -28,7 +32,11 @@ export function initializePageExclusions({ onScanAvailabilityChange }) {
     urlButton.hidden = !ready || !url || Boolean(rule);
     domainButton.hidden = !ready || !domain || Boolean(rule);
     includeButton.hidden = !ready || !rule;
-    for (const button of [urlButton, domainButton, includeButton]) button.disabled = pending;
+    imageButton.hidden = !ready || !url || Boolean(rule);
+    imageLabel.textContent = areImageWidgetsHidden(exclusions, url)
+      ? 'Show image widgets on this page'
+      : 'Hide image widgets on this page';
+    for (const button of [urlButton, domainButton, includeButton, imageButton]) button.disabled = pending;
     onScanAvailabilityChange(ready && Boolean(url) && !rule && !pending);
     status.textContent = error || (pending ? 'Saving…' : pageStatus({ ready, url, rule }));
   };
@@ -58,6 +66,9 @@ export function initializePageExclusions({ onScanAvailabilityChange }) {
   urlButton.addEventListener('click', () => void changeRule({ scope: 'url', value: url }, true, urlButton));
   domainButton.addEventListener('click', () => void changeRule({ scope: 'domain', value: domain }, true, domainButton));
   includeButton.addEventListener('click', () => void changeRule(findPageExclusion(exclusions, url), false, includeButton));
+  imageButton.addEventListener('click', () => void changeRule(
+    { scope: imageWidgetExclusionScope, value: url }, !areImageWidgetsHidden(exclusions, url), imageButton,
+  ));
 
   async function changeRule(rule, excluded, button) {
     if (pending || !rule?.value) return;
@@ -78,7 +89,7 @@ export function initializePageExclusions({ onScanAvailabilityChange }) {
       if (hadFocus && (document.activeElement === document.body || document.activeElement === button)) {
         const blockingRule = findPageExclusion(exclusions, url);
         const nextButton = blockingRule ? includeButton : (previousBlockingRule?.scope === 'domain' ? domainButton : urlButton);
-        (error && !button.hidden ? button : nextButton).focus();
+        ((error || button === imageButton) && !button.hidden ? button : nextButton).focus();
       }
     }
   }

@@ -49,12 +49,20 @@ test('the popup captures the committed URL and Options can remove the rule', { t
   const byUrl = page.getByRole('button', { name: /Disable on this URL/ });
   const byDomain = page.getByRole('button', { name: /Disable on this domain/ });
   const reenable = page.getByRole('button', { name: 'Re-enable Atlas', exact: true });
+  const hideImages = page.getByRole('button', { name: 'Hide image widgets on this page', exact: true });
+  const showImages = page.getByRole('button', { name: 'Show image widgets on this page', exact: true });
   await byUrl.waitFor();
   assert.match(await byUrl.innerText(), /media\.example\.com\/gallery\/42\?version=3#preview/);
   assert.match(await byDomain.innerText(), /example\.com/);
   assert.equal(await scan.isEnabled(), true);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= globalThis.innerWidth), true);
   assert.notEqual(await byUrl.evaluate(button => globalThis.getComputedStyle(button).transitionDuration), '0s');
+
+  await hideImages.focus();
+  await page.keyboard.press('Enter');
+  await showImages.waitFor();
+  assert.equal(await showImages.evaluate(button => button === document.activeElement), true);
+  assert.equal(await scan.isEnabled(), true);
 
   await byUrl.focus();
   await page.keyboard.press('Enter');
@@ -64,6 +72,7 @@ test('the popup captures the committed URL and Options can remove the rule', { t
   await page.keyboard.press('Enter');
   await byUrl.waitFor();
   assert.equal(await scan.isEnabled(), true);
+  await showImages.waitFor();
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   assert.equal(await byDomain.evaluate(button => globalThis.getComputedStyle(button).transitionDuration), '0s');
@@ -74,8 +83,10 @@ test('the popup captures the committed URL and Options can remove the rule', { t
   await page.goto(`${origin}/options.html`);
   await page.getByText('Domain and subdomains').waitFor();
   await page.getByRole('button', { name: 'Re-enable Atlas for example.com' }).click();
-  await page.getByText('Use the Atlas toolbar popup to disable Atlas on a URL or domain.').waitFor();
+  await page.getByRole('button', { name: `Show image widgets for ${url}` }).click();
+  await page.getByText('Use the Atlas toolbar popup to disable Atlas on a URL or domain, or hide image widgets on a page.').waitFor();
   await page.goto(`${origin}/popup.html`);
   await byUrl.waitFor();
+  await hideImages.waitFor();
   assert.equal(await scan.isEnabled(), true);
 });

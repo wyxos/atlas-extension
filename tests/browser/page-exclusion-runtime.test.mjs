@@ -6,14 +6,27 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
 import { buildExtension } from '../../src/release-core.mjs';
-import { pageExclusionsKey } from '../../src/shared/page-exclusions.js';
+import { imageWidgetExclusionScope, pageExclusionsKey } from '../../src/shared/page-exclusions.js';
 
 test('installed extension deactivates and resumes page hooks on rule changes and SPA navigation', { timeout: 90_000 }, async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'atlas-page-exclusion-runtime-'));
   const extension = path.join(root, 'extension');
-  const server = http.createServer((_, response) => {
+  const server = http.createServer((request, response) => {
+    if (request.url === '/poster.svg') {
+      response.writeHead(200, { 'content-type': 'image/svg+xml' });
+      response.end('<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320"><rect width="480" height="320" fill="navy"/></svg>');
+      return;
+    }
+    if (request.url === '/fixture.mp4') {
+      response.writeHead(404).end();
+      return;
+    }
     response.writeHead(200, { 'content-type': 'text/html' });
-    response.end('<!doctype html><title>Atlas exclusion fixture</title><p>Example page</p>');
+    response.end(`<!doctype html><title>Atlas exclusion fixture</title>
+      <main style="position:relative; width:480px; height:320px">
+        <img src="/poster.svg" width="480" height="320" alt="Video poster">
+        <div style="position:absolute; inset:0"><video src="/fixture.mp4" preload="none" controls width="480" height="320"></video></div>
+      </main>`);
   });
   let context;
   try {
@@ -79,6 +92,27 @@ test('installed extension deactivates and resumes page hooks on rule changes and
     await sibling.bringToFront();
     await counter(sibling).waitFor({ state: 'visible' });
     assert.equal(await page.evaluate(() => globalThis.atlasFixtureDocumentMarker), true);
+
+    await page.bringToFront();
+    const imageBadge = tab => tab.locator('[data-atlas-asset-badge][data-atlas-asset-source$="/poster.svg"]');
+    const videoBadge = page.locator('[data-atlas-asset-badge][data-atlas-asset-source$="/fixture.mp4"]');
+    await imageBadge(page).waitFor({ state: 'visible' });
+    await videoBadge.waitFor({ state: 'visible' });
+    await videoBadge.evaluate(badge => { badge.dataset.fixtureMarker = 'original'; });
+    await setRules([{ scope: imageWidgetExclusionScope, value: blockedUrl }]);
+    await imageBadge(page).waitFor({ state: 'detached' });
+    await videoBadge.getByRole('button', { name: 'Like', exact: true }).click({ trial: true, timeout: 5000 });
+    assert.equal(await videoBadge.getAttribute('data-fixture-marker'), 'original');
+    assert.equal(await page.locator('img').isVisible(), true);
+    assert.equal(await imageBadge(sibling).count(), 1);
+    await hasFetchInstrumentation(page, true);
+
+    await page.evaluate(() => globalThis.history.pushState(null, '', '/other'));
+    await imageBadge(page).waitFor({ state: 'visible' });
+    await page.evaluate(url => globalThis.history.pushState(null, '', url), blockedUrl);
+    await imageBadge(page).waitFor({ state: 'detached' });
+    await setRules([]);
+    await imageBadge(page).waitFor({ state: 'visible' });
   } finally {
     await context?.close();
     await new Promise(resolve => server.close(resolve));
