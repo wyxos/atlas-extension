@@ -292,7 +292,11 @@ function mergeOpenReferrerCounts(referrerUrls, counts) {
 function handleBadgeReaction(event) {
   const signal = activity?.signal;
   const gallery = galleryRuntime;
-  if (signal) return gallery.react(() => performBadgeReaction(event, signal, gallery));
+  const asset = assetsById.get(event.id);
+  if (signal && asset) return gallery.react(
+    delayed => performBadgeReaction(event, signal, gallery, delayed ? asset : null),
+    JSON.stringify([event.id, event.type, asset.source]),
+  );
 }
 const performBadgeReaction = createBadgeReactionAction({
   assetsById, badgeStatesById, batchContextsById, elementsById, getOverlayController,
@@ -418,9 +422,9 @@ bindPageExclusionLifecycle({ setImageWidgetsHidden, start: createPageContentSess
         ...state, reactionFailure: null, isBusy: false, submittingReaction: null,
       }),
     }),
-    closeAfterReaction: (payload, reactionType, signal) => armCloseTabForReaction(payload, {
+    closeAfterReaction: (payload, reactionType, signal, canAutoClose) => armCloseTabForReaction(payload, {
       loadModeForSiteDomain: closeTabMode.loadModeForReaction,
-      locationContext: window.location, reactionType, signal,
+      locationContext: window.location, reactionType, signal, canAutoClose,
     }),
   },
   runtime: {

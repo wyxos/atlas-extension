@@ -67,13 +67,15 @@ export function createCollectionProgress(parent, {
     const phase = Object.hasOwn(phases, input?.phase) ? input.phase : 'collecting';
     const collected = normalizeCount(input?.collected);
     const queued = normalizeCount(input?.queued);
+    const waitingReactions = normalizeCount(input?.waitingReactions);
     const total = Number.isSafeInteger(input?.total) && input.total > 0
       ? Math.max(input.total, collected, queued)
       : null;
     const active = phase === 'collecting' || phase === 'queueing';
     const retryable = phase === 'paused' || phase === 'cancelled';
     const current = phase === 'collecting' ? collected : queued;
-    const summary = `Collected ${collected}${total === null ? '' : ` of ${total}`} · Queued ${queued}`;
+    const waiting = waitingReactions > 0 ? ` · ${waitingReactions} ${waitingReactions === 1 ? 'reaction' : 'reactions'} waiting` : '';
+    const summary = `Collected ${collected}${total === null ? '' : ` of ${total}`} · Queued ${queued}${waiting}`;
 
     panel.hidden = false;
     panel.setAttribute('data-phase', phase);

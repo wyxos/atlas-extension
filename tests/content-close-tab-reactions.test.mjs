@@ -152,3 +152,20 @@ test('arms blacklist close intents without queued downloads', async () => {
     waitForDownloads: false,
   }]);
 });
+
+test('does not close the tab when another reaction arrives during close preference lookup', async () => {
+  let waiting = false;
+  const result = await armCloseTabForReaction({
+    asset_url: 'https://cdn.example.test/video.mp4',
+    download: { requested: true },
+  }, {
+    canAutoClose: () => !waiting,
+    locationContext: { href: 'https://example.test/post' },
+    async loadModeForSiteDomain() {
+      waiting = true;
+      return closeTabModes.afterQueue;
+    },
+    sendIntent() { assert.fail('Another reaction still needs the tab'); },
+  });
+  assert.equal(result, null);
+});

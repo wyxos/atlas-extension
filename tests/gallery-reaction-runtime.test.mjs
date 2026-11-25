@@ -59,7 +59,7 @@ function fixture() {
   let dismissFailed = false;
   let state = { phase: 'collecting' };
   const overlay = { showError: value => errors.push(value), clearError: value => cleared.push(value),
-    showCollectionProgress: value => progress.push(value) };
+    showCollectionProgress: value => progress.push(value), clearCollectionProgress() {} };
   const operation = {
     get state() { return state; },
     async run(callbacks) {
@@ -80,29 +80,43 @@ function fixture() {
     start: () => runtime.react(() => runtime.start({ id: 'synthetic', event: { type: 'like' } })) };
 }
 
-test('paused collections block new actions and previews, and Close releases the session', async () => {
+test('paused collections retain waiting reactions, and Close releases them in order', async () => {
   const f = fixture();
   await f.start();
   assert.equal(f.closed.length, 0);
-  let actions = 0;
-  await f.runtime.react(() => { actions++; });
+  const actions = [];
+  const first = f.runtime.react(() => { actions.push('first'); });
+  const second = f.runtime.react(() => { actions.push('second'); });
   await assert.rejects(f.runtime.inspect('preview', () => {}), { code: 'BATCH_COLLECTION_BUSY' });
-  assert.equal(actions, 0);
+  assert.deepEqual(actions, []);
+  assert.equal(f.progress.at(-1).waitingReactions, 2);
   await f.runtime.dismiss();
-  await f.runtime.react(() => { actions++; });
-  assert.equal(actions, 1);
+  await Promise.all([first, second]);
+  assert.deepEqual(actions, ['first', 'second']);
+  assert.equal(f.errors.length, 1);
 });
 
 test('Retry clears the owned failure notice and closes only after the whole collection succeeds', async () => {
   const f = fixture();
   await f.start();
   const notice = f.errors[0];
-  f.runtime.retry();
-  await f.runtime.inspect('blocked', () => {}).catch(() => {});
-  await new Promise(resolve => setTimeout(resolve, 0));
+  await f.runtime.retry();
   assert.ok(f.cleared.includes(notice));
   assert.equal(f.closed.length, 1);
   assert.equal(f.progress.at(-1).phase, 'completed');
+});
+
+test('Retry completes before the next reaction and does not close the tab ahead of it', async () => {
+  const f = fixture();
+  await f.start();
+  const next = f.runtime.react(delayed => {
+    assert.equal(delayed, true);
+    assert.equal(f.progress.at(-1).phase, 'completed');
+    assert.deepEqual(f.closed, []);
+  });
+  await f.runtime.retry();
+  await next;
+  assert.deepEqual(f.closed, []);
 });
 
 test('a failed Close keeps the pending operation visible and prevents replacement', async () => {
@@ -111,13 +125,19 @@ test('a failed Close keeps the pending operation visible and prevents replacemen
   f.failDismiss(true);
   await f.runtime.dismiss();
   assert.match(f.errors.at(-1), /Could not close/);
+  const notice = f.errors.at(-1);
   assert.equal(f.progress.at(-1).phase, 'paused');
   let replaced = false;
-  await f.runtime.react(() => { replaced = true; });
+  const next = f.runtime.react(() => { replaced = true; });
   assert.equal(replaced, false);
+  f.failDismiss(false);
+  await f.runtime.dismiss();
+  await next;
+  assert.equal(replaced, true);
+  assert.ok(f.cleared.includes(notice));
 });
 
-test('preview navigation cannot overlap a real action or a differing preview', async () => {
+test('a real action waits for preview navigation to finish without another click', async () => {
   const f = fixture();
   let finish;
   const preview = f.runtime.inspect('same', () => new Promise(resolve => { finish = resolve; }));
@@ -125,10 +145,42 @@ test('preview navigation cannot overlap a real action or a differing preview', a
   assert.strictEqual(f.runtime.inspect('same', () => {}), preview);
   await assert.rejects(f.runtime.inspect('different', () => {}), { code: 'BATCH_COLLECTION_BUSY' });
   let acted = false;
-  await f.runtime.react(() => { acted = true; });
+  const action = f.runtime.react(() => { acted = true; });
   assert.equal(acted, false);
   finish();
   await preview;
-  await f.runtime.react(() => { acted = true; });
+  await action;
   assert.equal(acted, true);
+  assert.deepEqual(f.errors, []);
+});
+
+test('an active reaction serializes distinct clicks and coalesces consecutive duplicates', async () => {
+  const f = fixture();
+  let finish;
+  const active = f.runtime.react(() => new Promise(resolve => { finish = resolve; }), 'active');
+  const actions = [];
+  const first = f.runtime.react(() => { actions.push('first'); }, 'first');
+  assert.strictEqual(f.runtime.react(() => { actions.push('duplicate'); }, 'first'), first);
+  const second = f.runtime.react(() => { actions.push('second'); }, 'second');
+  await Promise.resolve();
+  assert.deepEqual(actions, []);
+  finish();
+  await Promise.all([active, first, second]);
+  assert.deepEqual(actions, ['first', 'second']);
+  assert.deepEqual(f.errors, []);
+});
+
+test('ending the page session drops reactions that have not started', async () => {
+  const controller = new globalThis.AbortController();
+  const runtime = createGalleryReactionRuntime({ signal: controller.signal });
+  let finish;
+  const active = runtime.react(() => new Promise(resolve => { finish = resolve; }));
+  let acted = false;
+  const waiting = runtime.react(() => { acted = true; });
+  await Promise.resolve();
+  controller.abort();
+  await waiting;
+  finish();
+  await active;
+  assert.equal(acted, false);
 });

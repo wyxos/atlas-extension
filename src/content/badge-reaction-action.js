@@ -12,11 +12,14 @@ export function createBadgeReactionAction({
   assetsById, badgeStatesById, batchContextsById, elementsById, getOverlayController,
   closeTabMode, performanceDiagnostics, showOperationError, statusChecks, syncAsset, updateBadgeState,
 }) {
-  return async function performBadgeReaction(event, signal, galleryRuntime) {
+  return async function performBadgeReaction(event, signal, galleryRuntime, expectedAsset = null) {
     const refreshed = await refreshReactionImage(elementsById.get(event.id), (element) => !signal.aborted && syncAsset(element));
     if (signal.aborted) return;
     if (!refreshed) return showOperationError('The image changed. Try the reaction again.');
     const asset = assetsById.get(event.id);
+    if (expectedAsset && !shouldApplyAssetResponse(expectedAsset, asset)) {
+      return showOperationError('The media changed while its reaction was waiting. React again on the current item.');
+    }
     const currentState = badgeStatesById.get(event.id) ?? {};
     if (asset === undefined || currentState.isBusy || currentState.isDeleting || currentState.isRatingSaving) return;
     const reactionAsset = withVideoNetworkCandidate(asset, elementsById.get(event.id));
@@ -100,7 +103,7 @@ export function createBadgeReactionAction({
       getOverlayController().clearError(reactionNotice);
       const closeIntent = await armCloseTabForReaction(payload, {
         loadModeForSiteDomain: closeTabMode.loadModeForReaction,
-        locationContext: window.location, reactionType: event.type, signal,
+        locationContext: window.location, reactionType: event.type, signal, canAutoClose: galleryRuntime.canAutoClose,
       });
       if (signal.aborted) return;
       const closeTabError = closeIntent?.closeResult?.error;

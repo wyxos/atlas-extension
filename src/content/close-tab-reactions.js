@@ -11,6 +11,7 @@ export async function armCloseTabForReaction(payload, {
   reactionType = null,
   sendIntent = armDownloadCloseIntentViaBackground,
   signal,
+  canAutoClose = () => true,
 } = {}) {
   const queuedAssetUrls = queuedAssetUrlsFromReactionPayload(payload);
   const isBlacklistReaction = reactionType === 'blacklist';
@@ -19,13 +20,13 @@ export async function armCloseTabForReaction(payload, {
     : (isBlacklistReaction ? reactionAssetUrlsFromPayload(payload) : []);
   const siteDomain = normalizeSiteDomain(locationContext?.href);
 
-  if (signal?.aborted || assetUrls.length === 0 || siteDomain === null) {
+  if (signal?.aborted || !canAutoClose() || assetUrls.length === 0 || siteDomain === null) {
     return null;
   }
 
   const mode = await loadModeForSiteDomain(siteDomain);
 
-  if (signal?.aborted || mode === closeTabModes.off) {
+  if (signal?.aborted || !canAutoClose() || mode === closeTabModes.off) {
     return null;
   }
 
