@@ -109,9 +109,9 @@ Desktop before rerunning the updater.
    allocates no Desktop Rust target.
 7. Record each successful repository independently. Remove temporary checkouts and
    dependencies on success or failure. Desktop's build-storage manager leases the
-   updater target and shared compiler cache. Inactive resources are removed after
-   the age limit or when their drive runs short of free space; there is no total
-   size budget. Active scopes protect snapshots and cache resources.
+   updater target and shared compiler cache. Inactive resources are removed only
+   when their drive runs short of free space; there is no size budget or age
+   limit. Active scopes protect snapshots and cache resources.
 8. When `ATLAS_EXTENSION_CATALOG_SSH` is configured in the source checkout, publish
    the checked Stable Extension output to the catalog after local build cleanup.
    Existing versions are immutable. If publication fails, launch the shortcut again
@@ -247,8 +247,8 @@ storage scope from Desktop's maintained controller before executing commands. It
 processes are supervised even when a captured revision predates the manager. Nested
 current commands reuse that validated scope; old hard-coded outputs remain within
 the registered disposable snapshot. Retained targets are separate from dev targets
-and are pruned automatically when inactive and past the age limit, or when
-their drive runs short of free space. Both
+and are pruned automatically, oldest first, only when inactive and their drive
+runs short of free space. Both
 repositories need the managed-storage controller change before this updater runs.
 Do not run the low-level rebuild scripts concurrently with the unified updater.
 
