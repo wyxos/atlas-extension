@@ -87,7 +87,7 @@ Desktop before rerunning the updater.
    transitive dependencies may resolve differently between builds. Ignored local `.env`
    files and local dependency links are not copied. Desktop updates use the storage
    manager's leased snapshot location, allowing the compiler cache to recognize
-   source paths across runs. A target recreated after retention eviction keeps
+   source paths across runs. A target recreated after eviction keeps
    the same path, so the compiler cache still serves that cold rebuild. Updater
    Rust commands use half the logical processors at below-normal priority. Each run still checks out its captured commits and
    delegates removal of temporary source and dependencies to the storage manager.
@@ -109,8 +109,9 @@ Desktop before rerunning the updater.
    allocates no Desktop Rust target.
 7. Record each successful repository independently. Remove temporary checkouts and
    dependencies on success or failure. Desktop's build-storage manager leases the
-   updater target and shared compiler cache, and applies the repository family's
-   60 GiB retention policy. Active scopes protect snapshots and cache resources.
+   updater target and shared compiler cache. Inactive resources are removed after
+   the age limit or when their drive runs short of free space; there is no total
+   size budget. Active scopes protect snapshots and cache resources.
 8. When `ATLAS_EXTENSION_CATALOG_SSH` is configured in the source checkout, publish
    the checked Stable Extension output to the catalog after local build cleanup.
    Existing versions are immutable. If publication fails, launch the shortcut again
@@ -246,7 +247,8 @@ storage scope from Desktop's maintained controller before executing commands. It
 processes are supervised even when a captured revision predates the manager. Nested
 current commands reuse that validated scope; old hard-coded outputs remain within
 the registered disposable snapshot. Retained targets are separate from dev targets
-and are pruned automatically when inactive and over the size/age policy. Both
+and are pruned automatically when inactive and past the age limit, or when
+their drive runs short of free space. Both
 repositories need the managed-storage controller change before this updater runs.
 Do not run the low-level rebuild scripts concurrently with the unified updater.
 
