@@ -99,7 +99,12 @@ Desktop before rerunning the updater.
    these script declarations and the required asset preparation scripts before
    creating a build scope. A missing npm script stops the update without
    starting automatic source repair. Older captured revisions retain their
-   original validation commands. Desktop receives frozen provider test sources
+   original validation commands. Desktop's pre-commit hook runs the same check
+   and tests and saves a receipt for the exact tree it validated. When the
+   captured commit has a matching receipt, or is an updater version commit whose
+   parent has one, the updater skips its format, check and test steps; the
+   installer build still prepares resources and builds the renderer. Commits
+   without a receipt keep the full validation. Desktop receives frozen provider test sources
    when required, and `EXTENSION_SOURCE` points to the captured Extension
    snapshot. Build Extension stable output and install Desktop through the
    existing graceful shutdown and silent install flow.

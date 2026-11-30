@@ -19,6 +19,7 @@ import { readRustTestTimings } from './rust-test-timings.mjs';
 import { clearInstallerTimingReports, readInstallerTimings, readInstalledReopenTiming } from './installer-timings.mjs';
 import { desktopCheckLabels, frontendOnlyChecks, DesktopChecksFailure, runDesktopCheckBranches, planDesktopChecks } from './desktop-checks.mjs';
 import { observeCompilerCache } from './compiler-metrics.mjs';
+import { commitHookValidation } from './commit-validation.mjs';
 import { catalogBuildDirectory, catalogCheckpoint, publishPendingCatalog } from './catalog-publication.mjs';
 
 export function removeWorkspace(parent, directory) {
@@ -129,6 +130,11 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
   const desktop = plans.find((repo) => repo.kind === 'desktop' && repo.needed);
   const desktopValidation = desktop && planDesktopChecks(
     JSON.parse(git(desktop.root, ['show', `${desktop.head}:package.json`])).scripts ?? {});
+  let hookValidation = null;
+  if (desktopValidation?.sourceCheck) {
+    try { hookValidation = await commitHookValidation(desktop); }
+    catch (error) { log(`Desktop: could not read the commit-hook validation receipt (${error.message}).`, 'dim'); }
+  }
   fs.mkdirSync(stateDirectory, { recursive: true });
   const workspaceParent = path.join(stateDirectory, 'workspaces');
   fs.mkdirSync(workspaceParent, { recursive: true });
@@ -231,16 +237,16 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
       }
     } });
   }
-  if (desktopValidation?.providerTests) steps.push({ title: 'Desktop: prepare provider test snapshots', action: async () => {
+  if (desktopValidation?.providerTests && !hookValidation) steps.push({ title: 'Desktop: prepare provider test snapshots', action: async () => {
     const sources = await prepareProviderTestSnapshots({ desktop, workspace, run: runFrontend, env: environment });
     if (sources) environment.ATLAS_TEST_PROVIDER_SOURCES = JSON.stringify(sources);
   } });
   for (const repo of plans.filter((item) => item.needed)) {
-    const checks = repo.kind === 'desktop' ? desktopValidation.preparation : ['check'];
+    const checks = repo.kind === 'desktop' ? (hookValidation ? [] : desktopValidation.preparation) : ['check'];
     const labels = { ...desktopCheckLabels, check: 'validate' };
     repo.checkStart = steps.length;
     repo.repairAttempts = 0;
-    if (repo.kind === 'desktop') steps.push({ title: 'Desktop: format Rust source', repo, repairable: true, action: async () => {
+    if (repo.kind === 'desktop' && !hookValidation) steps.push({ title: 'Desktop: format Rust source', repo, repairable: true, action: async () => {
       const formatter = 'scripts/format-rust.mjs';
       if (!fs.existsSync(path.join(repo.snapshot, formatter))) return;
       const before = snapshot(repo.snapshot);
@@ -262,7 +268,13 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
       } };
       steps.push(step);
     }
-    if (repo.kind === 'desktop') {
+    if (repo.kind === 'desktop' && hookValidation) {
+      // The installer build still prepares resources and builds the renderer.
+      steps.push({ title: 'Desktop: reuse commit-hook validation', repo, action: () => {
+        repo.validatedTree = hookValidation.tree;
+        log(`  The commit hook validated ${hookValidation.tree.slice(0, 8)}; skipping the source check and tests.`, 'green');
+      } });
+    } else if (repo.kind === 'desktop') {
       const step = { title: 'Desktop: run frontend and native checks', repo, validationGroup: true, repairable: true,
         action: async () => {
           step.rustTests = undefined;
