@@ -89,10 +89,13 @@ Desktop before rerunning the updater.
    manager's leased snapshot location, allowing the compiler cache to recognize
    source paths across runs. A target recreated after eviction keeps
    the same path, so the compiler cache still serves that cold rebuild. Updater
-   Rust commands use half the logical processors at below-normal priority. Each run still checks out its captured commits and
-   delegates removal of temporary source and dependencies to the storage manager.
-   Cleanup waits for native leases to end; closing the updater scope can leave
-   snapshots protected by surviving child processes for later managed recovery.
+   Rust commands use half the logical processors at below-normal priority. The
+   Desktop snapshot location is kept between runs: each run refreshes it to its
+   captured commits with Git, discarding earlier edits, untracked files and ignored
+   output, so unchanged files keep their times and Cargo reuses unchanged crates.
+   The storage manager removes kept snapshots only when their drive runs short of
+   free space. Cleanup waits for native leases to end; closing the updater scope can
+   leave snapshots protected by surviving child processes for later managed recovery.
 5. Run validation in the captured checkouts. Current Desktop revisions run
    `npm run check`, `npm run build:desktop:dev`, `npm run test:web`, and
    `npm run test:rust` before building the NSIS installer. The updater checks
@@ -285,7 +288,9 @@ resource mode; older controllers may serialize these commands until updated.
 
 Snapshot Git operations run together in one supervised process per repository;
 provider snapshots share one supervised batch. Each checkout still receives only
-its captured commit and an independent Git object store.
+its captured commit and an independent Git object store. A checkout kept from an
+earlier run is fetched, force-checked-out and cleaned in place; Git rewrites only
+files whose content differs.
 Lockfile-based installs use npm's verified download cache with `--prefer-offline`.
 Installs without a committed lockfile use `--prefer-online` to refresh registry
 metadata before resolving dependencies. Both still install in each snapshot.

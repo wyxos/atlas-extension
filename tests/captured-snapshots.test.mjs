@@ -40,14 +40,50 @@ test('snapshot has independent objects and metadata and survives source removal'
   git(plan.snapshot, ['fsck', '--full']);
 });
 
-test('rejects existing repositories, escaped paths and mutable refs before writing', t => {
+test('rejects source checkouts, escaped paths and mutable refs before writing', t => {
   const { workspace, plan } = fixture(t);
   for (const change of [{ snapshot: plan.source }, { head: 'main' }, { snapshot: workspace }]) {
     assert.throws(() => createCapturedSnapshots([plan, { ...plan, ...change }], workspace), /snapshot|Snapshot/);
     assert.equal(fs.existsSync(plan.snapshot), false);
   }
+});
+
+test('refreshes an earlier copy in place and keeps unchanged file times', t => {
+  const { workspace, plan } = fixture(t);
+  fs.writeFileSync(path.join(plan.source, 'stable.txt'), 'unchanged');
+  fs.writeFileSync(path.join(plan.source, '.gitignore'), 'ignored/\n');
+  git(plan.source, ['add', '.']); git(plan.source, ['commit', '-m', 'stable']);
+  const first = { ...plan, head: git(plan.source, ['rev-parse', 'HEAD']) };
+  createCapturedSnapshots([first], workspace);
+  const stable = path.join(plan.snapshot, 'stable.txt');
+  const earlier = new Date(Date.now() - 3_600_000);
+  fs.utimesSync(stable, earlier, earlier);
+  // Leftovers from the earlier update: an edit, a new file and build output.
+  fs.writeFileSync(path.join(plan.snapshot, 'fixture.txt'), 'repaired');
+  fs.writeFileSync(path.join(plan.snapshot, 'untracked.txt'), 'left over');
+  fs.mkdirSync(path.join(plan.snapshot, 'ignored'));
+  fs.writeFileSync(path.join(plan.snapshot, 'ignored', 'output.bin'), 'built');
+  fs.writeFileSync(path.join(plan.source, 'changed.txt'), 'next');
+  git(plan.source, ['add', '.']); git(plan.source, ['commit', '-m', 'next']);
+  const next = { ...plan, head: git(plan.source, ['rev-parse', 'HEAD']) };
+  const reports = [];
+  createCapturedSnapshots([next], workspace, message => reports.push(message));
+  assert.deepEqual(reports, ['Snapshot fixture: refresh', 'Snapshot fixture: verified']);
+  assert.equal(git(plan.snapshot, ['rev-parse', 'HEAD']), next.head);
+  assert.equal(fs.readFileSync(path.join(plan.snapshot, 'fixture.txt'), 'utf8'), 'committed');
+  assert.equal(fs.readFileSync(path.join(plan.snapshot, 'changed.txt'), 'utf8'), 'next');
+  assert.equal(fs.existsSync(path.join(plan.snapshot, 'untracked.txt')), false);
+  assert.equal(fs.existsSync(path.join(plan.snapshot, 'ignored')), false);
+  assert.equal(fs.statSync(stable).mtimeMs, earlier.getTime());
+});
+
+test('replaces an interrupted copy that is not a repository', t => {
+  const { workspace, plan } = fixture(t);
+  fs.mkdirSync(plan.snapshot);
+  fs.writeFileSync(path.join(plan.snapshot, 'partial.txt'), 'interrupted');
   createCapturedSnapshots([plan], workspace);
-  assert.throws(() => createCapturedSnapshots([plan], workspace), /fresh workspace path/);
+  assert.equal(fs.existsSync(path.join(plan.snapshot, 'partial.txt')), false);
+  assert.equal(git(plan.snapshot, ['rev-parse', 'HEAD']), plan.head);
 });
 
 test('reports the failed fixture and stage and does not copy later fixtures', t => {
