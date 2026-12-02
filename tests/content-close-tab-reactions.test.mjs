@@ -169,3 +169,30 @@ test('does not close the tab when another reaction arrives during close preferen
   });
   assert.equal(result, null);
 });
+
+test('keeps the tab open when the reaction asks to, whatever the site mode', async () => {
+  const intents = [];
+
+  for (const reactionType of ['love', 'blacklist']) {
+    const result = await armCloseTabForReaction({
+      asset_url: 'https://cdn.example.test/image.jpg',
+      download: { requested: true },
+    }, {
+      keepTabOpen: true,
+      async loadModeForSiteDomain() {
+        return closeTabModes.afterQueue;
+      },
+      locationContext: {
+        href: 'https://www.example.test/post/1',
+      },
+      reactionType,
+      sendIntent(intent) {
+        intents.push(intent);
+      },
+    });
+
+    assert.equal(result, null);
+  }
+
+  assert.deepEqual(intents, []);
+});

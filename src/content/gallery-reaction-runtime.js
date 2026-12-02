@@ -56,7 +56,7 @@ export function createGalleryReactionRuntime({ getOverlay, updateBadgeState, app
       });
       if (signal?.aborted) return;
       try {
-        const result = canAutoClose() && await closeAfterReaction(payload, collection.reactionType, signal, canAutoClose);
+        const result = canAutoClose() && await closeAfterReaction(payload, collection.reactionType, signal, canAutoClose, collection.keepTabOpen);
         if (result?.closeResult?.error) overlay.showError('The gallery was queued, but Chrome could not close the tab.');
       } catch (error) { overlay.showError(safePostReactionError(error)); }
     } catch (error) {
@@ -125,7 +125,7 @@ export function createGalleryReactionRuntime({ getOverlay, updateBadgeState, app
     },
     start(request) {
       if (signal?.aborted) return;
-      active = { id: request.id, reactionType: request.event.type,
+      active = { id: request.id, reactionType: request.event.type, keepTabOpen: request.event.keepTabOpen === true,
         operation: createOperation(request, { acknowledge: acknowledgeGallerySegmentViaBackground }) };
       return run(active);
     },

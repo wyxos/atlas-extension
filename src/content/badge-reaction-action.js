@@ -104,6 +104,7 @@ export function createBadgeReactionAction({
       const closeIntent = await armCloseTabForReaction(payload, {
         loadModeForSiteDomain: closeTabMode.loadModeForReaction,
         locationContext: window.location, reactionType: event.type, signal, canAutoClose: galleryRuntime.canAutoClose,
+        keepTabOpen: event.keepTabOpen === true,
       });
       if (signal.aborted) return;
       const closeTabError = closeIntent?.closeResult?.error;

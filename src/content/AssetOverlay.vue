@@ -85,7 +85,7 @@ async function dismissSettingsBadge() {
         :badge="badge"
         @placement-change="$emit('placement-change', { id: badge.id, ...$event })"
         @rate="$emit('rate', { id: badge.id, contentRating: $event })"
-        @react="$emit('react', { id: badge.id, type: $event })"
+        @react="(type, options) => $emit('react', { id: badge.id, type, ...options })"
         @settings="openSettings(badge, $event)"
       />
     </Teleport>
@@ -100,7 +100,7 @@ async function dismissSettingsBadge() {
         :badge="badge"
         @placement-change="$emit('placement-change', { id: badge.id, ...$event })"
         @rate="$emit('rate', { id: badge.id, contentRating: $event })"
-        @react="$emit('react', { id: badge.id, type: $event })"
+        @react="(type, options) => $emit('react', { id: badge.id, type, ...options })"
         @settings="openSettings(badge, $event)"
       />
     </template>

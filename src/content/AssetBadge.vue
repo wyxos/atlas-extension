@@ -10,7 +10,7 @@ import {
   Video,
   Volume2,
 } from "@lucide/vue";
-import { reactionFromBadgeShortcutEvent } from "./asset-shortcuts.js";
+import { keepTabOpenOption, reactionFromBadgeShortcutEvent } from "./asset-shortcuts.js";
 import { reactionOptions } from "./reaction-options.js";
 
 defineProps({
@@ -115,7 +115,7 @@ function handleBadgeShortcut(event) {
 
   event.preventDefault();
   event.stopPropagation();
-  emit("react", type);
+  emit("react", type, keepTabOpenOption(event));
 }
 </script>
 

@@ -295,7 +295,7 @@ function handleBadgeReaction(event) {
   const asset = assetsById.get(event.id);
   if (signal && asset) return gallery.react(
     delayed => performBadgeReaction(event, signal, gallery, delayed ? asset : null),
-    JSON.stringify([event.id, event.type, asset.source]),
+    JSON.stringify([event.id, event.type, asset.source, event.keepTabOpen === true]),
   );
 }
 const performBadgeReaction = createBadgeReactionAction({
@@ -314,7 +314,7 @@ function handleAssetShortcut(event) {
     getFallbackAssetId: (shortcutEvent) => findAssetShortcutFallback(shortcutEvent, { assetIds,
       isAssetVisible: (element) => getVisibleRect(element) !== null && describeAssetElement(element) !== null,
     }),
-    onReact: ({ id, type }) => void handleBadgeReaction({ id, type }),
+    onReact: (reaction) => void handleBadgeReaction(reaction),
   });
 }
 function getVisibleRect(element) { return resolveVisibleRect(element, viewportPadding); }
@@ -422,9 +422,9 @@ bindPageExclusionLifecycle({ setImageWidgetsHidden, start: createPageContentSess
         ...state, reactionFailure: null, isBusy: false, submittingReaction: null,
       }),
     }),
-    closeAfterReaction: (payload, reactionType, signal, canAutoClose) => armCloseTabForReaction(payload, {
+    closeAfterReaction: (payload, reactionType, signal, canAutoClose, keepTabOpen) => armCloseTabForReaction(payload, {
       loadModeForSiteDomain: closeTabMode.loadModeForReaction,
-      locationContext: window.location, reactionType, signal, canAutoClose,
+      locationContext: window.location, reactionType, signal, canAutoClose, keepTabOpen,
     }),
   },
   runtime: {

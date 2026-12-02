@@ -12,7 +12,12 @@ export async function armCloseTabForReaction(payload, {
   sendIntent = armDownloadCloseIntentViaBackground,
   signal,
   canAutoClose = () => true,
+  keepTabOpen = false,
 } = {}) {
+  if (keepTabOpen === true) {
+    return null;
+  }
+
   const queuedAssetUrls = queuedAssetUrlsFromReactionPayload(payload);
   const isBlacklistReaction = reactionType === 'blacklist';
   const assetUrls = queuedAssetUrls.length > 0

@@ -50,6 +50,33 @@ test('a gallery still reports a Chrome close failure when Chrome returns an erro
   assert.deepEqual(errors, ['The gallery was queued, but Chrome could not close the tab.']);
 });
 
+test('a gallery started with Alt + Ctrl keeps the tab open', async () => {
+  const intents = [];
+  const startGallery = async (event) => {
+    const runtime = createGalleryReactionRuntime({
+      getOverlay: () => ({ showError() {} }),
+      updateBadgeState() {},
+      closeAfterReaction: (payload, reactionType, signal, canAutoClose, keepTabOpen) => armCloseTabForReaction(payload, {
+        keepTabOpen,
+        loadModeForSiteDomain: async () => closeTabModes.afterQueue,
+        locationContext: new URL('https://fixture.test/gallery'),
+        sendIntent: intent => intents.push(intent),
+      }),
+    }, {
+      createOperation: () => ({
+        run: async () => ({ items: [{ asset_url: 'https://fixture.test/image.jpg', download: { status: 'queued' } }] }),
+      }),
+    });
+    await runtime.react(() => runtime.start({ id: 'synthetic', event }));
+  };
+
+  await startGallery({ type: 'like', keepTabOpen: true });
+  assert.deepEqual(intents, []);
+
+  await startGallery({ type: 'like' });
+  assert.equal(intents.length, 1);
+});
+
 function fixture() {
   const errors = [];
   const cleared = [];
