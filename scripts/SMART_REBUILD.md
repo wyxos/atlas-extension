@@ -87,8 +87,10 @@ Desktop before rerunning the updater.
    transitive dependencies may resolve differently between builds. Ignored local `.env`
    files and local dependency links are not copied. Desktop updates use the storage
    manager's leased snapshot location, allowing the compiler cache to recognize
-   source paths across runs. A target recreated after eviction keeps
-   the same path, so the compiler cache still serves that cold rebuild. Updater
+   source paths across runs. Locally the cache serves only downloaded crates;
+   Cargo skips unchanged workspace crates itself. A target recreated after eviction
+   keeps the same path, so the cache still serves that cold rebuild's downloaded
+   crates. Updater
    Rust commands use half the logical processors at below-normal priority. The
    Desktop snapshot location is kept between runs: each run refreshes it to its
    captured commits with Git, discarding earlier edits, untracked files and ignored
