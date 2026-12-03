@@ -54,6 +54,7 @@ export async function command(name, args, { cwd, env, logFile, status = () => {}
         tail = (tail + chunk.toString()).slice(-64 * 1024);
         for (const [marker, message] of [
           ['Preparing importer resources...', 'Desktop: preparing importer resources'],
+          ['Waiting for the Extension checks before installing', 'Desktop: waiting for the Extension checks'],
           ['Requesting graceful shutdown', 'Desktop: waiting for Atlas to close'],
           ['Installing and reopening Atlas silently', 'Desktop: installing and reopening'],
         ]) {

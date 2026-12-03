@@ -4,10 +4,9 @@ import { setInterval, clearInterval } from 'node:timers';
 import { performance } from 'node:perf_hooks';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { artifactFingerprint, git, saveState, snapshot } from './repository.mjs';
 import { verifyInstalledExecutable } from './installed-executable.mjs';
-import { createTerminal } from './terminal.mjs';
+import { backgroundView, createTerminal } from './terminal.mjs';
 import { prepareProviderTestSnapshots } from './provider-test-snapshots.mjs';
 import { runCapturedSnapshots } from './captured-snapshots.mjs';
 import { repairSnapshot, sanitizeRepairDiagnostics } from './repair.mjs';
@@ -21,85 +20,16 @@ import { desktopCheckLabels, frontendOnlyChecks, DesktopChecksFailure, runDeskto
 import { observeCompilerCache } from './compiler-metrics.mjs';
 import { commitHookValidation } from './commit-validation.mjs';
 import { catalogBuildDirectory, catalogCheckpoint, publishPendingCatalog } from './catalog-publication.mjs';
-
-export function removeWorkspace(parent, directory) {
-  const base = fs.realpathSync(parent);
-  if (path.dirname(path.resolve(directory)) !== path.resolve(base)
-    || !path.basename(directory).startsWith('run-')
-    || fs.lstatSync(directory).isSymbolicLink()
-    || path.dirname(fs.realpathSync(directory)) !== base) {
-    throw new Error('Refusing cleanup outside the build workspace directory.');
-  }
-  // Node removes junctions themselves without following their targets.
-  fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 500 });
-}
-
-export function recoverPublication(destination) {
-  const backup = `${destination}.atlas-previous`;
-  const staging = `${destination}.atlas-next`;
-  if (fs.existsSync(backup)) {
-    if (!fs.existsSync(destination)) fs.renameSync(backup, destination);
-    else fs.rmSync(backup, { recursive: true, force: true });
-  }
-  if (fs.existsSync(staging)) fs.rmSync(staging, { recursive: true, force: true });
-}
-
-export function publishExtension(source, destination) {
-  if (!fs.existsSync(path.join(source, 'manifest.json'))) throw new Error('Extension build is missing its manifest.');
-  recoverPublication(destination);
-  const staging = `${destination}.atlas-next`;
-  const backup = `${destination}.atlas-previous`;
-  fs.mkdirSync(path.dirname(destination), { recursive: true });
-  fs.cpSync(source, staging, { recursive: true });
-  if (artifactFingerprint(source) !== artifactFingerprint(staging)) throw new Error('Extension copy verification failed.');
-  if (fs.existsSync(destination)) fs.renameSync(destination, backup);
-  try { fs.renameSync(staging, destination); } catch (error) {
-    if (fs.existsSync(backup)) fs.renameSync(backup, destination);
-    throw error;
-  }
-  recoverPublication(destination);
-}
-
-export async function loadBuildController(repository) {
-  const module = path.join(repository, 'scripts', 'build-storage', 'update-scope.mjs');
-  try {
-    const controller = await import(pathToFileURL(module).href);
-    if (typeof controller.openUpdateScope !== 'function') throw new Error('The managed update scope is missing.');
-    return controller;
-  } catch (error) {
-    throw new Error('The Desktop build-storage controller could not load. Finish integrating the managed build-storage changes into Desktop before updating.', { cause: error });
-  }
-}
-
-export async function openBuildScope(repository, workspace, options) {
-  return (await loadBuildController(repository)).openUpdateScope(repository, workspace, options);
-}
-
-export function isolatedBuildEnvironment(scopeEnvironment, workspace, inherited = process.env) {
-  // A nested updater (including its repository fixtures) must never borrow its
-  // caller's log, native ownership, compiler target or runtime identity. Only
-  // the selected scope can supply these; ordinary user/tool configuration stays.
-  const owned = new Set(['ATLAS_CHECKOUT_INFO', 'ATLAS_ARTIFACT_DIR', 'ATLAS_RUN_ID',
-    'CARGO_TARGET_DIR', 'CARGO_INCREMENTAL', 'RUSTC_WRAPPER', 'ATLAS_INSTALLER_TIMING_DIRECTORY', 'ATLAS_INSTALLER_BUILD_TIMINGS']);
-  const environment = Object.fromEntries(Object.entries(inherited).filter(([key]) => {
-    const name = key.toUpperCase();
-    return !/^(ATLAS_BUILD_|ATLAS_RUNTIME_|ATLAS_COMMAND_|SCCACHE_)/.test(name) && !owned.has(name);
-  }));
-  // Proxy selection is user configuration, not ownership. Windows env keys can
-  // retain mixed casing, so normalize this exception before applying the scope.
-  const proxy = 'ATLAS_BUILD_PROXY_URL';
-  for (const [key, value] of Object.entries(inherited)) {
-    if (key.toUpperCase() === proxy) environment[proxy] = value;
-  }
-  for (const [key, value] of Object.entries(scopeEnvironment ?? {})) {
-    environment[key.toUpperCase() === proxy ? proxy : key] = value;
-  }
-  return { ...environment, EXTENSION_SOURCE: path.join(workspace, 'extension') };
-}
+import { publishExtension, recoverPublication, removeWorkspace } from './build-outputs.mjs';
+import { isolatedBuildEnvironment, openBuildScope } from './build-scope.mjs';
+export { publishExtension, recoverPublication, removeWorkspace } from './build-outputs.mjs';
+export { isolatedBuildEnvironment, loadBuildController, openBuildScope } from './build-scope.mjs';
+import { heldMessage, openInstallGate, supportsInstallGate } from './install-gate.mjs';
 
 export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
   log, execute = command, buildOverride, scopeFactory = openBuildScope,
-  repair = repairSnapshot, publishRepaired = publishRepair, maxRepairAttempts = 2, catalogHost, publishCatalog }) {
+  repair = repairSnapshot, publishRepaired = publishRepair, maxRepairAttempts = 2, catalogHost, publishCatalog,
+  overlapOverride = false }) {
   if (!Number.isInteger(maxRepairAttempts) || maxRepairAttempts < 0 || maxRepairAttempts > 3) {
     throw new Error('Repair attempts must be between zero and three.');
   }
@@ -158,7 +88,7 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
   const installerDirectory = environment.ATLAS_ARTIFACT_DIR || path.dirname(logFile);
   const reopenTimingFile = environment.ATLAS_BUILD_REOPEN_REQUEST
     ? path.join(path.dirname(environment.ATLAS_BUILD_REOPEN_REQUEST), 'installer-reopen-timings.json') : undefined;
-  let installerAttempted = false, installerFresh = false;
+  let installerAttempted = false, installerFresh = false, installGate, extensionFailed = false;
   const run = (name, args, cwd, options = {}) => execute(name, args, { cwd, env: environment, logFile,
     status: (message) => display.status(message.replace(/^Desktop: /, '')), ...options });
   const runFrontend = (name, args, cwd) => run(name, args, cwd, { frontendOnly: true });
@@ -296,8 +226,10 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
     }
     steps.push({ title: repo.kind === 'desktop' ? 'Desktop: build installer, install and reopen' : 'Extension: build',
       repo, installerStep: repo.kind === 'desktop', repairable: repo.kind === 'extension' && !buildOverride, action: async () => {
+      // No point building an installer that the gate would hold.
+      if (repo.kind === 'desktop' && installGate && extensionFailed) throw new Error(heldMessage);
       if (buildOverride) {
-        await buildOverride(repo, plans);
+        await buildOverride(repo, plans, repo.kind === 'desktop' ? { installGate: installGate?.decision } : undefined);
         if (repo.kind === 'extension') await saveRepair(repo);
         return;
       }
@@ -311,7 +243,8 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
         ? JSON.stringify({ checkout: fs.realpathSync.native(repo.snapshot), head: repo.head }) : undefined;
       await run('pwsh.exe', ['-NoProfile', '-File', path.join(scriptRoot, 'scripts', script), ...parameters], repo.snapshot,
         repo.kind === 'desktop' ? { env: { ...environment, ATLAS_INSTALLER_TIMING_DIRECTORY: installerDirectory,
-          ...(validatedSource ? { ATLAS_BUILD_VALIDATED_SOURCE: validatedSource } : {}) } } : { frontendOnly: true });
+          ...(validatedSource ? { ATLAS_BUILD_VALIDATED_SOURCE: validatedSource } : {}),
+          ...(installGate?.name ? { ATLAS_INSTALL_GATE: installGate.name } : {}) } } : { frontendOnly: true });
       if (repo.kind === 'extension') await saveRepair(repo);
       if (repo.kind === 'desktop') {
         const receipt = environment.ATLAS_BUILD_REOPEN_REQUEST;
@@ -322,6 +255,7 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
         verifyInstalledExecutable(path.join(environment.CARGO_TARGET_DIR, 'release', 'atlas-desktop.exe'), repo.artifact);
       }
     } });
+    if (repo.kind === 'desktop') repo.installerIndex = steps.length - 1;
     steps.push({ title: `${repo.name}: ${repo.kind === 'extension' ? 'publish and verify' : 'verify installation'}`, action: () => {
       if (repo.kind === 'extension') publishExtension(path.join(repo.snapshot, 'dist', 'atlas-extension-stable-validation'), repo.artifact);
       const fingerprint = artifactFingerprint(repo.artifact);
@@ -335,15 +269,19 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
       state.repos[repo.key] = { head: repo.head, tree: repo.tree, artifact: fingerprint, catalog };
       saveState(statePath, state);
     } });
+    repo.checkEnd = steps.length;
   }
-  let completed = 0;
-  let failure;
-  try {
-    while (completed < steps.length) {
-      const step = steps[completed];
-      display.start(step.title, completed, steps.length);
-      appendLogFile(logFile, `\nStep ${completed + 1}/${steps.length}: ${step.title}\n`);
-      const timer = setInterval(display.tick, 1000);
+  const finished = new Set();
+  // Runs steps[from, to). A background segment prints plain lines beside the
+  // foreground step and leaves repairable failures for a sequential rerun.
+  const runSteps = async (from, to, { background = false } = {}) => {
+    const view = background ? backgroundView(display) : display;
+    let index = from;
+    while (index < to) {
+      const step = steps[index];
+      view.start(step.title, index, steps.length);
+      appendLogFile(logFile, `\nStep ${index + 1}/${steps.length}: ${step.title}\n`);
+      const timer = background ? undefined : setInterval(display.tick, 1000);
       try {
         const action = async () => {
           const started = performance.now();
@@ -368,15 +306,17 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
         const selected = blocker ?? failures?.[0];
         const failureTitle = selected ? `${step.repo.name}: ${desktopCheckLabels[selected.check]}` : step.title;
         if (selected) error = selected.error;
-        display.fail();
-        if (step.rustTests) display.rustTests(step.rustTests);
-        if (step.installer) display.installer(step.installer);
+        view.fail();
+        if (step.rustTests) view.rustTests(step.rustTests);
+        if (step.installer) view.installer(step.installer);
         const repo = step.repo;
         // Only completed development/code commands are candidates. Spawn errors,
         // cancellation, dependency installation and installation/publication
         // failures cannot be fixed by rewriting application source.
         if (step.repairable && !blocker && error instanceof CommandFailure && canRepairFailure(error)
           && repo.repairAttempts < maxRepairAttempts) {
+          // Repairing here could edit a snapshot that the foreground build reads.
+          if (background) throw Object.assign(new Error(`${failureTitle}: needs repair`, { cause: caught }), { deferredRepair: index });
           let previousAttempt;
           do {
             repo.repairAttempts++;
@@ -416,18 +356,53 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
           assertRepairContract(repo, repo.contract);
           repo.pendingRepair = snapshot(repo.snapshot).tree;
           log(`${repo.name}: rerunning all repository checks after repair`, 'blue');
-          completed = repo.checkStart;
+          index = repo.checkStart;
           continue;
         }
         const detail = fixtureNetworkFailure(error)
           ? 'Synthetic model fixture download failed after retries. Check the configured build network and retry.'
           : fixtureStorageFailure(error) ? 'Synthetic model fixture storage is unavailable. Check storage capacity and access, then retry.' : error.message;
-        throw new Error(`${failureTitle}: ${detail}`, { cause: caught });
+        throw Object.assign(new Error(`${failureTitle}: ${detail}`, { cause: caught }), { stepIndex: index });
       } finally { clearInterval(timer); }
-      completed++;
-      display.done();
-      if (step.rustTests) display.rustTests(step.rustTests);
-      if (step.installer) display.installer(step.installer);
+      finished.add(index);
+      index++;
+      view.done();
+      if (step.rustTests) view.rustTests(step.rustTests);
+      if (step.installer) view.installer(step.installer);
+    }
+  };
+  // Desktop bundles the captured Extension. With an installer gate, Desktop
+  // builds while the Extension checks run and installs only after they pass.
+  const desktopNeeded = plans.find(repo => repo.kind === 'desktop' && repo.needed);
+  const overlap = extension?.needed && desktopNeeded && extension.checkEnd === desktopNeeded.checkStart
+    && desktopNeeded.checkEnd === steps.length && (buildOverride ? overlapOverride : supportsInstallGate(desktopNeeded.root));
+  let failure;
+  try {
+    if (!overlap) await runSteps(0, steps.length);
+    else {
+      await runSteps(0, extension.checkStart);
+      log('Extension: checking alongside the Desktop build; Desktop installs after the Extension passes.', 'dim');
+      const extensionRun = runSteps(extension.checkStart, extension.checkEnd, { background: true })
+        .then(() => undefined, error => { extensionFailed = true; return error; });
+      const decision = extensionRun.then(error => error ? 'hold' : 'install');
+      installGate = { decision, ...(buildOverride ? {} : await openInstallGate(decision)) };
+      let desktopError;
+      try { await runSteps(extension.checkEnd, steps.length); }
+      catch (error) { desktopError = error; }
+      const extensionError = await extensionRun;
+      await installGate.close?.();
+      installGate = undefined;
+      const held = Boolean(extensionError) && desktopError?.stepIndex === desktopNeeded.installerIndex;
+      if (desktopError && !held) {
+        if (extensionError) log(`Also stopped: ${extensionError.message}`, 'yellow');
+        throw desktopError;
+      }
+      if (extensionError) {
+        if (extensionError.deferredRepair === undefined) throw extensionError;
+        // Repair and recheck the Extension, then build Desktop with that source.
+        await runSteps(extensionError.deferredRepair, extension.checkEnd);
+        if (held) await runSteps(desktopNeeded.installerIndex, steps.length);
+      }
     }
   } catch (error) { failure = error; }
   finally {
@@ -461,12 +436,13 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
       failure ??= error;
     }
     if (failure) {
-      appendLogFile(logFile, `\nStopped: ${failure.message}\nOutstanding: ${steps.slice(completed).map((step) => step.title).join('; ') || 'cleanup'}\n`);
+      appendLogFile(logFile, `\nStopped: ${failure.message}\nOutstanding: ${steps.filter((_, index) => !finished.has(index)).map((step) => step.title).join('; ') || 'cleanup'}\n`);
       timings.finish('failed');
     }
   }
   if (failure) {
-    log(`Outstanding: ${steps.length - completed} build steps${completed === steps.length ? '; cleanup needs attention' : '. Rerun to retry; completed repositories will be skipped.'}`, 'yellow');
+    const left = steps.length - finished.size;
+    log(`Outstanding: ${left} build steps${left ? '. Rerun to retry; completed repositories will be skipped.' : '; cleanup needs attention'}`, 'yellow');
     log(`Details: ${logFile}`);
     throw failure;
   }
@@ -480,7 +456,7 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
     }
   }
   timings.finish('passed');
-  log(`Complete: ${completed}/${steps.length} steps. Temporary workspaces removed.`, 'green');
+  log(`Complete: ${finished.size}/${steps.length} steps. Temporary workspaces removed.`, 'green');
   log(`Details: ${logFile}`, 'dim');
   log(`Timings: ${timingFile}`, 'dim');
   if (plans.some((repo) => repo.kind === 'extension' && repo.needed)) {

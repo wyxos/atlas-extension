@@ -113,6 +113,16 @@ Desktop before rerunning the updater.
    when required, and `EXTENSION_SOURCE` points to the captured Extension
    snapshot. Build Extension stable output and install Desktop through the
    existing graceful shutdown and silent install flow.
+   When both repositories need rebuilding and Desktop's installer script has the
+   install gate, the Extension checks, build and publication run alongside
+   Desktop's checks and installer build. Desktop bundles the captured Extension,
+   so after building, the installer waits on a named pipe (`ATLAS_INSTALL_GATE`)
+   before closing Atlas. The updater answers `install` only when every Extension
+   step passed; otherwise the installer stops without installing. A repairable
+   Extension failure is not repaired alongside the build: once Desktop stops, the
+   updater reruns the failed Extension step with the normal repair and recheck,
+   then rebuilds and installs Desktop from the repaired Extension. Older installer
+   scripts without the gate keep the sequential order.
 6. Publish Extension to the existing `dist\atlas-extension-stable-validation`
    directory only after a successful build and verified copy. Sibling staging and
    backup directories recover an interrupted replacement. An Extension-only change

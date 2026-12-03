@@ -3,7 +3,7 @@ import path from 'node:path';
 
 const duration = value => Number.isFinite(value) && value >= 0 && value <= 7 * 86400000;
 const outcome = value => ['passed', 'failed'].includes(value);
-const names = new Set(['importer-preparation', 'installer-build', 'graceful-shutdown', 'installation', 'reopen-request']);
+const names = new Set(['importer-preparation', 'installer-build', 'extension-wait', 'graceful-shutdown', 'installation', 'reopen-request']);
 const unknown = () => ({ status: 'unavailable' });
 const read = file => {
   if (fs.statSync(file).size > 65536) throw new Error();
@@ -78,6 +78,7 @@ export function installerTimingLines(timing) {
     `Installer packaging / finalization: ${formatted(build.packagingMs)}`,
     `Installer build preparation: ${formatted(build.preparationMs)}`,
     `Importer preparation: ${formatted(stage('importer-preparation'))}`,
+    ...(stage('extension-wait') === undefined ? [] : [`Waiting for Extension checks: ${formatted(stage('extension-wait'))}`]),
     `Graceful shutdown: ${formatted(stage('graceful-shutdown'))}; installation: ${formatted(stage('installation'))}`,
     `Installer runner overhead / unassigned time: ${formatted(timing.unassignedMs + (timing.updaterOverheadMs ?? 0))}`,
     'Installed app launch: deferred until build cleanup.',

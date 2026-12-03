@@ -49,4 +49,19 @@ export function createTerminal({ stream = process.stdout, env = process.env, log
   };
 }
 
+// A step running beside the foreground step prints whole lines only.
+export function backgroundView(display, now = Date.now) {
+  let active;
+  const elapsed = () => {
+    const seconds = Math.round((now() - active.started) / 1000);
+    return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+  };
+  return {
+    start(title) { active = { title, started: now() }; display.line(`  ${title} (alongside)`, 'dim'); },
+    done() { display.line(`  OK  ${active.title} (${elapsed()})`, 'green'); },
+    fail() { display.line(`  FAILED  ${active.title} (${elapsed()})`, 'red'); },
+    rustTests: display.rustTests, installer: display.installer,
+  };
+}
+
 export const terminal = createTerminal();
