@@ -334,8 +334,13 @@ graceful shutdown and installation. Cargo's reported release-build duration
 measures native compilation; Tauri's pinned **Built application** message marks
 the start of packaging/finalization. Frontend hooks and other preceding work stay
 in preparation. Missing or changed messages leave those durations unknown.
-The content-free `installer-timings.json` and `installer-build-timings.json` reports
-are retained alongside the build diagnostics.
+Desktop's launcher also writes `installer-stage-timings.jsonl`, one line per
+stage it runs around Tauri: starting and stopping, the Vibe and yt-dlp checks
+and preparing media tools, the bundled Extension and the model runtime. The
+summary lists them and takes them out of the unassigned time, unless they add up
+to more than that time. Older Desktop revisions write no such file.
+The content-free `installer-timings.json`, `installer-build-timings.json` and
+`installer-stage-timings.jsonl` reports are retained alongside the build diagnostics.
 
 Reopening happens after build-scope cleanup. A separate
 `installer-reopen-timings.json` report measures starting the installed process,

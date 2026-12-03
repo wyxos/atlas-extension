@@ -49,3 +49,27 @@ test('reopen reports spawn timing without claiming app readiness and stale files
   fs.writeFileSync(file, '{');
   assert.equal(readInstalledReopenTiming(file).status, 'unavailable');
 });
+
+test('launcher stages move time out of the unassigned total only when they fit', t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-launcher-stages-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(directory, 'installer-timings.json'), JSON.stringify({ version: 1, elapsedMs: 100, outcome: 'passed',
+    buildDetailFresh: true, stages: [{ name: 'installer-build', elapsedMs: 100, outcome: 'passed' }] }));
+  fs.writeFileSync(path.join(directory, 'installer-build-timings.json'), JSON.stringify({ version: 1, elapsedMs: 60, outcome: 'passed',
+    compilationMs: 40, packagingMs: 10, preparationMs: 10, unknownMs: 0, boundary: 'tauri-built-application', compilationBoundary: 'cargo-reported-duration' }));
+  const stages = file => fs.writeFileSync(path.join(directory, 'installer-stage-timings.jsonl'),
+    file.map(stage => JSON.stringify({ startedAt: 1, ...stage })).join('\n') + '\n');
+  // Tauri's own stage overlaps the build detail, so only the other stages count.
+  stages([{ name: 'model-runtime', elapsedMs: 25 }, { name: 'tauri-build', elapsedMs: 60 }, { name: 'launcher-shutdown', elapsedMs: 5 }]);
+  const result = readInstallerTimings(directory);
+  assert.equal(result.unassignedMs, 10);
+  assert.match(installerTimingLines(result).join('\n'), /Launcher stages: model runtime 25ms, launcher stop 5ms/);
+  for (const untrusted of [[{ name: 'model-runtime', elapsedMs: 2000 }], [{ name: 'unknown-stage', elapsedMs: 1 }]]) {
+    stages(untrusted);
+    const fallback = readInstallerTimings(directory);
+    assert.equal(fallback.unassignedMs, 40);
+    assert.equal(fallback.launcher, undefined);
+  }
+  assert.equal(clearInstallerTimingReports(directory), true);
+  assert.equal(fs.existsSync(path.join(directory, 'installer-stage-timings.jsonl')), false);
+});

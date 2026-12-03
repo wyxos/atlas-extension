@@ -5,6 +5,21 @@ const duration = value => Number.isFinite(value) && value >= 0 && value <= 7 * 8
 const outcome = value => ['passed', 'failed'].includes(value);
 const names = new Set(['importer-preparation', 'installer-build', 'extension-wait', 'graceful-shutdown', 'installation', 'reopen-request']);
 const unknown = () => ({ status: 'unavailable' });
+// Desktop's launcher logs the time it spends around Tauri, one JSON line per stage.
+// tauri-build overlaps the Tauri detail above, so it never reduces unassigned time.
+const launcherLabels = { 'launcher-startup': 'launcher start', 'vibe-package': 'Vibe package', 'ytdlp-check': 'yt-dlp check',
+  'source-check': 'source check', 'media-tools': 'media tools', 'browser-extension': 'bundled Extension',
+  'model-runtime': 'model runtime', 'tauri-build': 'Tauri build', 'launcher-shutdown': 'launcher stop' };
+const readLauncherStages = file => {
+  if (fs.statSync(file).size > 65536) throw new Error();
+  const stages = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map(line => {
+    const { name, elapsedMs } = JSON.parse(line);
+    if (!Object.hasOwn(launcherLabels, name) || !duration(elapsedMs)) throw new Error();
+    return { name, elapsedMs };
+  });
+  if (!stages.length || stages.length > 20) throw new Error();
+  return stages;
+};
 const read = file => {
   if (fs.statSync(file).size > 65536) throw new Error();
   return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
@@ -12,7 +27,8 @@ const read = file => {
 
 export function clearInstallerTimingReports(directory, reopenFile) {
   let fresh = true;
-  for (const file of [path.join(directory, 'installer-timings.json'), path.join(directory, 'installer-build-timings.json'), reopenFile]) {
+  for (const file of [path.join(directory, 'installer-timings.json'), path.join(directory, 'installer-build-timings.json'),
+    path.join(directory, 'installer-stage-timings.jsonl'), reopenFile]) {
     if (!file) continue;
     try { fs.unlinkSync(file); } catch (error) { if (error.code !== 'ENOENT') fresh = false; }
   }
@@ -52,6 +68,17 @@ export function readInstallerTimings(directory, { elapsedMs = 7 * 86400000 } = {
     const outsideStages = Math.max(0, source.elapsedMs - stages.reduce((sum, stage) => sum + stage.elapsedMs, 0));
     result.unassignedMs = outsideStages + (stages.find(stage => stage.name === 'reopen-request')?.elapsedMs ?? 0) + (result.build.status === 'available'
       ? Math.max(0, (outer?.elapsedMs ?? 0) - result.build.elapsedMs) + result.build.unknownMs : outer?.elapsedMs ?? 0);
+    if (source.buildDetailFresh === true && result.build.status === 'available') {
+      try {
+        const stages = readLauncherStages(path.join(directory, 'installer-stage-timings.jsonl'));
+        const assigned = stages.filter(stage => stage.name !== 'tauri-build').reduce((sum, stage) => sum + stage.elapsedMs, 0);
+        // Stages that do not fit inside the unassigned time are not trusted.
+        if (assigned <= result.unassignedMs + 1000) {
+          result.launcher = stages;
+          result.unassignedMs = Math.max(0, result.unassignedMs - assigned);
+        }
+      } catch { /* Older Desktop revisions write no launcher stages. */ }
+    }
     return result;
   } catch { return unknown(); }
 }
@@ -79,6 +106,8 @@ export function installerTimingLines(timing) {
     `Installer build preparation: ${formatted(build.preparationMs)}`,
     `Importer preparation: ${formatted(stage('importer-preparation'))}`,
     ...(stage('extension-wait') === undefined ? [] : [`Waiting for Extension checks: ${formatted(stage('extension-wait'))}`]),
+    ...(timing.launcher ? [`Launcher stages: ${timing.launcher.filter(item => item.name !== 'tauri-build')
+      .map(item => `${launcherLabels[item.name]} ${formatted(item.elapsedMs)}`).join(', ')}`] : []),
     `Graceful shutdown: ${formatted(stage('graceful-shutdown'))}; installation: ${formatted(stage('installation'))}`,
     `Installer runner overhead / unassigned time: ${formatted(timing.unassignedMs + (timing.updaterOverheadMs ?? 0))}`,
     'Installed app launch: deferred until build cleanup.',
