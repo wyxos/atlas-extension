@@ -83,8 +83,7 @@ Desktop before rerunning the updater.
    Dry runs, up-to-date Desktop and Extension-only updates skip this check.
    Each build uses its own dependencies
    installed with `npm ci` when a committed lockfile exists, otherwise `npm install`
-   inside the temporary checkout. The Extension currently ignores its lockfile;
-   transitive dependencies may resolve differently between builds. Ignored local `.env`
+   inside the temporary checkout. Both repositories commit their lockfiles. Ignored local `.env`
    files and local dependency links are not copied. Desktop updates use the storage
    manager's leased snapshot location, allowing the compiler cache to recognize
    source paths across runs. Locally the cache serves only downloaded crates;
