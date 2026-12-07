@@ -50,7 +50,7 @@ let scheduledPositionUpdate = null;
 let nextAssetId = 0;
 let overlayController = null;
 let activity = null;
-let imageWidgetsHidden = false;
+let hiddenWidgetTypes = [];
 let contentInterests;
 let galleryRuntime;
 const badgeHosts = createBadgeHostManager();
@@ -170,7 +170,7 @@ function removeBadge(element) {
   badgeStatesById.delete(id);
   elementsById.delete(id);
 }
-function isWidgetHidden(asset) { return imageWidgetsHidden && asset.type === 'image'; }
+function isWidgetHidden(asset) { return hiddenWidgetTypes.includes(asset.type); }
 async function dismissBadge(id) {
   const element = elementsById.get(id) ?? referrerBadges.getElement(id);
   if (!element || dismissedBadgeElements.has(element)) return;
@@ -180,15 +180,16 @@ async function dismissBadge(id) {
   badgeHosts.remove(id);
   referrerBadges.finishDismissal(id);
 }
-function setImageWidgetsHidden(hidden) {
-  if (imageWidgetsHidden === hidden) return;
-  imageWidgetsHidden = hidden;
+function setHiddenWidgetTypes(types) {
+  const changedTypes = ['image', 'video'].filter(type => types.includes(type) !== hiddenWidgetTypes.includes(type));
+  if (changedTypes.length === 0) return;
+  hiddenWidgetTypes = types;
   for (const [id, asset] of assetsById) {
-    if (asset.type !== 'image') continue;
+    if (!changedTypes.includes(asset.type)) continue;
     const element = elementsById.get(id);
     presentAssetBadge(id, asset, element, getVisibleRect(element), badgeStatesById.get(id));
   }
-  referrerBadges.refreshImageWidgets();
+  referrerBadges.refreshWidgets(changedTypes);
 }
 function syncAsset(element) {
   if (!activity) return false;
@@ -397,7 +398,7 @@ function stopAtlasPage() {
   document.getElementById('atlas-extension-reload-notice')?.remove();
   openReferrerCounts = {};
 }
-bindPageExclusionLifecycle({ setImageWidgetsHidden, start: createPageContentSession({
+bindPageExclusionLifecycle({ setHiddenWidgetTypes, start: createPageContentSession({
   start(controller, session) {
     activity = controller;
     ({ contentInterests, galleryRuntime } = session);

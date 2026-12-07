@@ -64,6 +64,23 @@ test('the popup captures the committed URL and Options can remove the rule', { t
   assert.equal(await showImages.evaluate(button => button === document.activeElement), true);
   assert.equal(await scan.isEnabled(), true);
 
+  const toggle = name => page.getByRole('button', { name: `${name} widgets on this page`, exact: true });
+  await toggle('Hide media').focus();
+  await page.keyboard.press('Enter');
+  await toggle('Show media').waitFor();
+  assert.equal(await toggle('Show media').evaluate(button => button === document.activeElement), true);
+  await toggle('Show image').waitFor();
+  await toggle('Show video').click();
+  await toggle('Hide video').waitFor();
+  await toggle('Hide media').waitFor();
+  await toggle('Show image').waitFor();
+  await toggle('Hide video').click();
+  await toggle('Show media').click();
+  await toggle('Hide image').waitFor();
+  await toggle('Hide video').waitFor();
+  await toggle('Hide media').click();
+  await toggle('Show media').waitFor();
+
   await byUrl.focus();
   await page.keyboard.press('Enter');
   await page.getByText(`Atlas is disabled on this URL. ${url}`).waitFor();
@@ -84,7 +101,8 @@ test('the popup captures the committed URL and Options can remove the rule', { t
   await page.getByText('Domain and subdomains').waitFor();
   await page.getByRole('button', { name: 'Re-enable Atlas for example.com' }).click();
   await page.getByRole('button', { name: `Show image widgets for ${url}` }).click();
-  await page.getByText('Use the Atlas toolbar popup to disable Atlas on a URL or domain, or hide image widgets on a page.').waitFor();
+  await page.getByRole('button', { name: `Show video widgets for ${url}` }).click();
+  await page.getByText('Use the Atlas toolbar popup to disable Atlas on a URL or domain, or hide image or video widgets on a page.').waitFor();
   await page.goto(`${origin}/popup.html`);
   await byUrl.waitFor();
   await hideImages.waitFor();

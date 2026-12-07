@@ -2,10 +2,10 @@
 import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { Button } from "@ui/button";
 import {
-  imageWidgetExclusionScope,
   loadPageExclusions,
   observePageExclusions,
   setPageExclusion,
+  widgetExclusionScopes,
 } from "../../shared/page-exclusions.js";
 
 const rules = ref([]);
@@ -15,6 +15,16 @@ const pending = ref(null);
 const heading = ref(null);
 const list = ref(null);
 let revision = 0;
+const ruleLabels = {
+  domain: { description: "Domain and subdomains", action: "Re-enable", accessibleAction: "Re-enable Atlas" },
+  url: { description: "Exact URL", action: "Re-enable", accessibleAction: "Re-enable Atlas" },
+  [widgetExclusionScopes.image]: {
+    description: "Image widgets hidden", action: "Show image widgets", accessibleAction: "Show image widgets",
+  },
+  [widgetExclusionScopes.video]: {
+    description: "Video widgets hidden", action: "Show video widgets", accessibleAction: "Show video widgets",
+  },
+};
 let unsubscribe;
 
 onMounted(() => {
@@ -75,7 +85,7 @@ async function enable(rule, index, event) {
       Loading page controls…
     </p>
     <p v-else-if="!failure && !rules.length" class="text-sm text-muted-foreground">
-      Use the Atlas toolbar popup to disable Atlas on a URL or domain, or hide image widgets on a page.
+      Use the Atlas toolbar popup to disable Atlas on a URL or domain, or hide image or video widgets on a page.
     </p>
     <p v-if="failure" class="text-sm text-danger" role="alert">
       {{ failure }}
@@ -94,18 +104,18 @@ async function enable(rule, index, event) {
             {{ rule.value }}
           </p>
           <p class="text-xs text-muted-foreground">
-            {{ rule.scope === imageWidgetExclusionScope ? "Image widgets hidden" : rule.scope === "domain" ? "Domain and subdomains" : "Exact URL" }}
+            {{ ruleLabels[rule.scope].description }}
           </p>
         </div>
         <Button
           size="sm"
           variant="outline"
           class="shrink-0 max-sm:min-h-11"
-          :aria-label="`${rule.scope === imageWidgetExclusionScope ? 'Show image widgets' : 'Re-enable Atlas'} for ${rule.value}`"
+          :aria-label="`${ruleLabels[rule.scope].accessibleAction} for ${rule.value}`"
           :disabled="Boolean(pending)"
           @click="enable(rule, index, $event)"
         >
-          {{ pending === rule ? "Saving…" : rule.scope === imageWidgetExclusionScope ? "Show image widgets" : "Re-enable" }}
+          {{ pending === rule ? "Saving…" : ruleLabels[rule.scope].action }}
         </Button>
       </li>
     </ul>

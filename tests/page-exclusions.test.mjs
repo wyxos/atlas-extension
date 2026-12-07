@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  areImageWidgetsHidden, imageWidgetExclusionScope,
+  getHiddenWidgetTypes, setPageExclusions, widgetExclusionScopes,
   findPageExclusion, getExclusionDomain, normalizeExclusionUrl, loadPageExclusions,
   observePageExclusions, pageExclusionsKey, setPageExclusion,
 } from '../src/shared/page-exclusions.js';
@@ -49,13 +49,13 @@ test('rules persist locally, emit changes, and can be removed independently', as
   const stop = observePageExclusions(change => changes.push(change), chromeApi);
   const url = { scope: 'url', value: 'https://example.com/' };
   const domain = { scope: 'domain', value: 'example.com' };
-  const imageWidgets = { scope: imageWidgetExclusionScope, value: url.value };
+  const imageWidgets = { scope: widgetExclusionScopes.image, value: url.value };
   await setPageExclusion(url, true, chromeApi);
   await setPageExclusion(imageWidgets, true, chromeApi);
   await setPageExclusion(domain, true, chromeApi);
   await setPageExclusion(url, false, chromeApi);
-  assert.equal(areImageWidgetsHidden(await loadPageExclusions(chromeApi), url.value), true);
-  assert.equal(areImageWidgetsHidden([imageWidgets], `${url.value}#other`), false);
+  assert.deepEqual(getHiddenWidgetTypes(await loadPageExclusions(chromeApi), url.value), ['image']);
+  assert.deepEqual(getHiddenWidgetTypes([imageWidgets], `${url.value}#other`), []);
   assert.equal(findPageExclusion([imageWidgets], url.value), null);
   stop();
   await setPageExclusion(domain, false, chromeApi);
@@ -63,4 +63,23 @@ test('rules persist locally, emit changes, and can be removed independently', as
   await setPageExclusion(imageWidgets, false, chromeApi);
   assert.deepEqual(changes, [[url], [url, imageWidgets], [url, imageWidgets, domain], [imageWidgets, domain]]);
   assert.deepEqual(await loadPageExclusions(chromeApi), []);
+});
+
+test('image and video widget rules change together in one write without duplicates', async () => {
+  const value = 'https://example.com/';
+  const image = { scope: widgetExclusionScopes.image, value };
+  const video = { scope: widgetExclusionScopes.video, value };
+  const other = { scope: widgetExclusionScopes.video, value: 'https://example.com/other' };
+  let stored = [image, other];
+  let writes = 0;
+  const chromeApi = { storage: { local: {
+    async get() { return { [pageExclusionsKey]: stored }; },
+    async set(data) { stored = data[pageExclusionsKey]; writes += 1; },
+  } } };
+  await setPageExclusions([image, video], true, chromeApi);
+  assert.deepEqual(stored, [other, image, video]);
+  assert.deepEqual(getHiddenWidgetTypes(stored, value), ['image', 'video']);
+  await setPageExclusions([image, video], false, chromeApi);
+  assert.deepEqual(stored, [other]);
+  assert.equal(writes, 2);
 });

@@ -1,11 +1,11 @@
-import { areImageWidgetsHidden, findPageExclusion, loadPageExclusions, observePageExclusions } from '../shared/page-exclusions.js';
+import { findPageExclusion, getHiddenWidgetTypes, loadPageExclusions, observePageExclusions } from '../shared/page-exclusions.js';
 import { locationBridgeEventName } from './content-runtime.js';
 
 // Rule storage and navigation stay subscribed so a paused document can resume
 // without a refresh. Everything that acts on the page lives in the active scope.
 export function bindPageExclusionLifecycle({
   start,
-  setImageWidgetsHidden = () => {},
+  setHiddenWidgetTypes = () => {},
   windowContext = window,
   load = loadPageExclusions,
   observe = observePageExclusions,
@@ -22,7 +22,7 @@ export function bindPageExclusionLifecycle({
       stop = null;
       previous?.();
     } else {
-      setImageWidgetsHidden(areImageWidgetsHidden(rules, url));
+      setHiddenWidgetTypes(getHiddenWidgetTypes(rules, url));
       if (stop === null) stop = start();
     }
   }

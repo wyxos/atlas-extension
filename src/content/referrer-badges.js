@@ -291,9 +291,9 @@ export function createReferrerBadgeManager({
     getElement: (id) => elementsById.get(id),
     getKnownReferrerUrls,
     positionKnown,
-    refreshImageWidgets() {
+    refreshWidgets(types) {
       for (const [id, asset] of assetsById) {
-        if (asset.type === 'image') render(id, statesById.get(id) ?? {});
+        if (types.includes(asset.type)) render(id, statesById.get(id) ?? {});
       }
     },
     getAtlasStateByReferrerUrl,

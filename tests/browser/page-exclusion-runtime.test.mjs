@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
 import { buildExtension } from '../../src/release-core.mjs';
-import { imageWidgetExclusionScope, pageExclusionsKey } from '../../src/shared/page-exclusions.js';
+import { pageExclusionsKey, widgetExclusionScopes } from '../../src/shared/page-exclusions.js';
 
 test('installed extension deactivates and resumes page hooks on rule changes and SPA navigation', { timeout: 90_000 }, async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'atlas-page-exclusion-runtime-'));
@@ -17,7 +17,7 @@ test('installed extension deactivates and resumes page hooks on rule changes and
       response.end('<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320"><rect width="480" height="320" fill="navy"/></svg>');
       return;
     }
-    if (request.url === '/fixture.mp4') {
+    if (['/fixture.mp4', '/fixture.mp3'].includes(request.url)) {
       response.writeHead(404).end();
       return;
     }
@@ -26,7 +26,8 @@ test('installed extension deactivates and resumes page hooks on rule changes and
       <main style="position:relative; width:480px; height:320px">
         <img src="/poster.svg" width="480" height="320" alt="Video poster">
         <div style="position:absolute; inset:0"><video src="/fixture.mp4" preload="none" controls width="480" height="320"></video></div>
-      </main>`);
+      </main>
+      <audio src="/fixture.mp3" preload="none" controls style="display:block; width:480px; height:54px"></audio>`);
   });
   let context;
   try {
@@ -99,7 +100,7 @@ test('installed extension deactivates and resumes page hooks on rule changes and
     await imageBadge(page).waitFor({ state: 'visible' });
     await videoBadge.waitFor({ state: 'visible' });
     await videoBadge.evaluate(badge => { badge.dataset.fixtureMarker = 'original'; });
-    await setRules([{ scope: imageWidgetExclusionScope, value: blockedUrl }]);
+    await setRules([{ scope: widgetExclusionScopes.image, value: blockedUrl }]);
     await imageBadge(page).waitFor({ state: 'detached' });
     await videoBadge.getByRole('button', { name: 'Like', exact: true }).click({ trial: true, timeout: 5000 });
     assert.equal(await videoBadge.getAttribute('data-fixture-marker'), 'original');
@@ -111,8 +112,19 @@ test('installed extension deactivates and resumes page hooks on rule changes and
     await imageBadge(page).waitFor({ state: 'visible' });
     await page.evaluate(url => globalThis.history.pushState(null, '', url), blockedUrl);
     await imageBadge(page).waitFor({ state: 'detached' });
+    const audioBadge = page.locator('[data-atlas-asset-badge][data-atlas-asset-source$="/fixture.mp3"]');
+    await audioBadge.waitFor({ state: 'visible' });
+    await setRules([{ scope: widgetExclusionScopes.video, value: blockedUrl }]);
+    await videoBadge.waitFor({ state: 'detached' });
+    await imageBadge(page).waitFor({ state: 'visible' });
+    await setRules(Object.values(widgetExclusionScopes).map(scope => ({ scope, value: blockedUrl })));
+    await imageBadge(page).waitFor({ state: 'detached' });
+    assert.equal(await videoBadge.count(), 0);
+    assert.equal(await audioBadge.isVisible(), true);
+    assert.equal(await page.locator('video').isVisible(), true);
     await setRules([]);
     await imageBadge(page).waitFor({ state: 'visible' });
+    await videoBadge.waitFor({ state: 'visible' });
   } finally {
     await context?.close();
     await new Promise(resolve => server.close(resolve));

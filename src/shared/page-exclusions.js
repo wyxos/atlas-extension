@@ -1,7 +1,7 @@
 import { getDomain } from 'tldts';
 
 export const pageExclusionsKey = 'atlasExtensionPageExclusions';
-export const imageWidgetExclusionScope = 'image-widgets';
+export const widgetExclusionScopes = { image: 'image-widgets', video: 'video-widgets' };
 
 function parseWebUrl(value) {
   if (typeof value !== 'string') return null;
@@ -23,7 +23,7 @@ export function getExclusionDomain(value) {
 }
 
 function normalizeRule(rule) {
-  if (rule?.scope === 'url' || rule?.scope === imageWidgetExclusionScope) {
+  if (rule?.scope === 'url' || Object.values(widgetExclusionScopes).includes(rule?.scope)) {
     const value = normalizeExclusionUrl(rule.value);
     return value ? { scope: rule.scope, value } : null;
   }
@@ -48,9 +48,10 @@ export function findPageExclusion(rules, value) {
     ?? null;
 }
 
-export function areImageWidgetsHidden(rules, value) {
+export function getHiddenWidgetTypes(rules, value) {
   const url = normalizeExclusionUrl(value);
-  return url !== null && rules.some(rule => rule.scope === imageWidgetExclusionScope && rule.value === url);
+  return Object.keys(widgetExclusionScopes).filter(type => url !== null
+    && rules.some(rule => rule.scope === widgetExclusionScopes[type] && rule.value === url));
 }
 
 export async function loadPageExclusions(chromeApi = globalThis.chrome) {
@@ -69,16 +70,21 @@ export function observePageExclusions(onChanged, chromeApi = globalThis.chrome) 
   return () => events?.removeListener(receive);
 }
 
-export async function setPageExclusion(rule, excluded, chromeApi = globalThis.chrome) {
-  const normalized = normalizeRule(rule);
-  if (!normalized) throw new Error('Atlas cannot save an exclusion for this page.');
+export function setPageExclusion(rule, excluded, chromeApi = globalThis.chrome) {
+  return setPageExclusions([rule], excluded, chromeApi);
+}
+
+export async function setPageExclusions(changedRules, excluded, chromeApi = globalThis.chrome) {
+  const normalized = changedRules.map(normalizeRule);
+  if (normalized.includes(null)) throw new Error('Atlas cannot save an exclusion for this page.');
   const storage = chromeApi?.storage?.local;
   if (!storage) throw new Error('Atlas settings are unavailable.');
 
   const update = async () => {
     const rules = await loadPageExclusions(chromeApi);
-    const next = rules.filter(({ scope, value }) => scope !== normalized.scope || value !== normalized.value);
-    if (excluded) next.push(normalized);
+    const next = rules.filter(({ scope, value }) =>
+      !normalized.some(rule => rule.scope === scope && rule.value === value));
+    if (excluded) next.push(...normalized);
     await storage.set({ [pageExclusionsKey]: next });
     return next;
   };
