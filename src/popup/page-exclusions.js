@@ -14,8 +14,9 @@ export function initializePageExclusions({ onScanAvailabilityChange }) {
   const urlButton = document.querySelector('#atlas-popup-exclude-url');
   const domainButton = document.querySelector('#atlas-popup-exclude-domain');
   const includeButton = document.querySelector('#atlas-popup-include-page');
-  // Media covers image and video together, so its state always follows theirs.
-  const widgetToggles = [['image', ['image']], ['video', ['video']], ['media', ['image', 'video']]]
+  // Media covers every widget type together, so its state always follows theirs.
+  const widgetTypes = Object.keys(widgetExclusionScopes);
+  const widgetToggles = [...widgetTypes.map(type => [type, [type]]), ['media', widgetTypes]]
     .map(([name, types]) => ({
       name,
       types,

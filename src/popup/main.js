@@ -16,6 +16,7 @@ import {
   Settings,
   ShieldCheck,
   Video,
+  Volume2,
 } from '@lucide/vue';
 import './style.css';
 import { desktopConnectionStorageKey } from '../background/desktop-connection-state.js';
@@ -261,6 +262,7 @@ function renderDesktopStatus(status) {
 
 function initializeIcons() {
   const icons = {
+    'audio-widgets': Volume2,
     'copy-links': ClipboardCopy,
     decrement: Minus,
     'exclude-domain': Globe,

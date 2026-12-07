@@ -24,6 +24,9 @@ const ruleLabels = {
   [widgetExclusionScopes.video]: {
     description: "Video widgets hidden", action: "Show video widgets", accessibleAction: "Show video widgets",
   },
+  [widgetExclusionScopes.audio]: {
+    description: "Audio widgets hidden", action: "Show audio widgets", accessibleAction: "Show audio widgets",
+  },
 };
 let unsubscribe;
 
@@ -85,7 +88,7 @@ async function enable(rule, index, event) {
       Loading page controls…
     </p>
     <p v-else-if="!failure && !rules.length" class="text-sm text-muted-foreground">
-      Use the Atlas toolbar popup to disable Atlas on a URL or domain, or hide image or video widgets on a page.
+      Use the Atlas toolbar popup to disable Atlas on a URL or domain, or hide image, video or audio widgets on a page.
     </p>
     <p v-if="failure" class="text-sm text-danger" role="alert">
       {{ failure }}

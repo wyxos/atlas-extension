@@ -1,7 +1,7 @@
 import { getDomain } from 'tldts';
 
 export const pageExclusionsKey = 'atlasExtensionPageExclusions';
-export const widgetExclusionScopes = { image: 'image-widgets', video: 'video-widgets' };
+export const widgetExclusionScopes = { image: 'image-widgets', video: 'video-widgets', audio: 'audio-widgets' };
 
 function parseWebUrl(value) {
   if (typeof value !== 'string') return null;

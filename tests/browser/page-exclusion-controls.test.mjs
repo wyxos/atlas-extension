@@ -75,7 +75,12 @@ test('the popup captures the committed URL and Options can remove the rule', { t
   await toggle('Hide media').waitFor();
   await toggle('Show image').waitFor();
   await toggle('Hide video').click();
+  await toggle('Show audio').click();
+  await toggle('Hide audio').waitFor();
+  await toggle('Hide media').waitFor();
+  await toggle('Hide audio').click();
   await toggle('Show media').click();
+  await toggle('Hide audio').waitFor();
   await toggle('Hide image').waitFor();
   await toggle('Hide video').waitFor();
   await toggle('Hide media').click();
@@ -102,7 +107,8 @@ test('the popup captures the committed URL and Options can remove the rule', { t
   await page.getByRole('button', { name: 'Re-enable Atlas for example.com' }).click();
   await page.getByRole('button', { name: `Show image widgets for ${url}` }).click();
   await page.getByRole('button', { name: `Show video widgets for ${url}` }).click();
-  await page.getByText('Use the Atlas toolbar popup to disable Atlas on a URL or domain, or hide image or video widgets on a page.').waitFor();
+  await page.getByRole('button', { name: `Show audio widgets for ${url}` }).click();
+  await page.getByText('Use the Atlas toolbar popup to disable Atlas on a URL or domain, or hide image, video or audio widgets on a page.').waitFor();
   await page.goto(`${origin}/popup.html`);
   await byUrl.waitFor();
   await hideImages.waitFor();

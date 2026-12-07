@@ -117,14 +117,21 @@ test('installed extension deactivates and resumes page hooks on rule changes and
     await setRules([{ scope: widgetExclusionScopes.video, value: blockedUrl }]);
     await videoBadge.waitFor({ state: 'detached' });
     await imageBadge(page).waitFor({ state: 'visible' });
+    assert.equal(await audioBadge.isVisible(), true);
+    await setRules([{ scope: widgetExclusionScopes.audio, value: blockedUrl }]);
+    await audioBadge.waitFor({ state: 'detached' });
+    await videoBadge.waitFor({ state: 'visible' });
+    assert.equal(await imageBadge(page).isVisible(), true);
     await setRules(Object.values(widgetExclusionScopes).map(scope => ({ scope, value: blockedUrl })));
     await imageBadge(page).waitFor({ state: 'detached' });
-    assert.equal(await videoBadge.count(), 0);
-    assert.equal(await audioBadge.isVisible(), true);
+    await videoBadge.waitFor({ state: 'detached' });
+    assert.equal(await audioBadge.count(), 0);
+    assert.equal(await page.locator('audio').isVisible(), true);
     assert.equal(await page.locator('video').isVisible(), true);
     await setRules([]);
     await imageBadge(page).waitFor({ state: 'visible' });
     await videoBadge.waitFor({ state: 'visible' });
+    await audioBadge.waitFor({ state: 'visible' });
   } finally {
     await context?.close();
     await new Promise(resolve => server.close(resolve));

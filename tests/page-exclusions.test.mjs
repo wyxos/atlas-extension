@@ -65,10 +65,11 @@ test('rules persist locally, emit changes, and can be removed independently', as
   assert.deepEqual(await loadPageExclusions(chromeApi), []);
 });
 
-test('image and video widget rules change together in one write without duplicates', async () => {
+test('widget rules change together in one write without duplicates', async () => {
   const value = 'https://example.com/';
   const image = { scope: widgetExclusionScopes.image, value };
   const video = { scope: widgetExclusionScopes.video, value };
+  const audio = { scope: widgetExclusionScopes.audio, value };
   const other = { scope: widgetExclusionScopes.video, value: 'https://example.com/other' };
   let stored = [image, other];
   let writes = 0;
@@ -76,10 +77,10 @@ test('image and video widget rules change together in one write without duplicat
     async get() { return { [pageExclusionsKey]: stored }; },
     async set(data) { stored = data[pageExclusionsKey]; writes += 1; },
   } } };
-  await setPageExclusions([image, video], true, chromeApi);
-  assert.deepEqual(stored, [other, image, video]);
-  assert.deepEqual(getHiddenWidgetTypes(stored, value), ['image', 'video']);
-  await setPageExclusions([image, video], false, chromeApi);
+  await setPageExclusions([image, video, audio], true, chromeApi);
+  assert.deepEqual(stored, [other, image, video, audio]);
+  assert.deepEqual(getHiddenWidgetTypes(stored, value), ['image', 'video', 'audio']);
+  await setPageExclusions([image, video, audio], false, chromeApi);
   assert.deepEqual(stored, [other]);
   assert.equal(writes, 2);
 });

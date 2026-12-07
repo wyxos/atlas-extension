@@ -31,6 +31,7 @@ import { resolveVisibleRect } from './visible-rect.js';
 import { createWidgetPlacementRuntime } from './widget-placement-runtime.js';
 import { bindPageExclusionLifecycle } from './page-exclusion-lifecycle.js';
 import { createPageContentSession } from './page-content-session.js';
+import { widgetExclusionScopes } from '../shared/page-exclusions.js';
 import { createPerformanceDiagnostics } from '../shared/performance-diagnostics.js';
 const assetSelector = 'img, video, audio';
 const scanDelayMs = 50;
@@ -181,7 +182,7 @@ async function dismissBadge(id) {
   referrerBadges.finishDismissal(id);
 }
 function setHiddenWidgetTypes(types) {
-  const changedTypes = ['image', 'video'].filter(type => types.includes(type) !== hiddenWidgetTypes.includes(type));
+  const changedTypes = Object.keys(widgetExclusionScopes).filter(type => types.includes(type) !== hiddenWidgetTypes.includes(type));
   if (changedTypes.length === 0) return;
   hiddenWidgetTypes = types;
   for (const [id, asset] of assetsById) {
