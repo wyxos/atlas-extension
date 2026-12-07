@@ -79,3 +79,44 @@ test('a MediaSource uses the manifest linked to its own appended bytes', async (
   streams[0].buffer.appendBuffer(new ArrayBuffer(16));
   assert.equal(readVideoNetworkSource(streams[0].video, window), undefined);
 });
+
+async function repackagedStream(window, id, { segments = 1 } = {}) {
+  const url = `https://cdn.test/${id}/master.m3u8`;
+  const parts = Array.from({ length: segments }, (_, index) => `#EXTINF:3,\nchunk${index}.ts`).join('\n');
+  await new window.Response(url, '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100\nindex.m3u8').text();
+  await new window.Response(new URL('index.m3u8', url).href, `#EXTM3U\n${parts}`).text();
+  await new window.Response(new URL('chunk0.ts', url).href, new ArrayBuffer(8)).arrayBuffer();
+  return { url, ...openStream(window) };
+}
+
+function openStream(window) {
+  const media = new window.MediaSource();
+  const video = { tagName: 'VIDEO', currentSrc: window.URL.createObjectURL(media) };
+  const buffer = media.addSourceBuffer('video/mp4');
+  buffer.appendBuffer(new ArrayBuffer(16));
+  return { video, buffer };
+}
+
+test('a repackaged stream uses the only master playlist on the page, including for long videos', async () => {
+  const window = fixture();
+  const { url, video } = await repackagedStream(window, 'selected', { segments: 2000 });
+  assert.deepEqual(readVideoNetworkSource(video, window), { url, kind: 'manifest' });
+});
+
+test('a repackaged stream stays unmatched when another playlist or stream could be its source', async () => {
+  const twoPlaylists = fixture();
+  const first = await repackagedStream(twoPlaylists, 'selected');
+  await new twoPlaylists.Response('https://cdn.test/other/master.m3u8', '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100\nindex.m3u8').text();
+  assert.equal(readVideoNetworkSource(first.video, twoPlaylists), undefined);
+
+  const twoStreams = fixture();
+  const second = await repackagedStream(twoStreams, 'selected');
+  const unrelated = openStream(twoStreams);
+  assert.equal(readVideoNetworkSource(second.video, twoStreams), undefined);
+  assert.equal(readVideoNetworkSource(unrelated.video, twoStreams), undefined);
+
+  const otherDownload = fixture();
+  const third = await repackagedStream(otherDownload, 'selected');
+  third.buffer.appendBuffer(await new otherDownload.Response('https://cdn.test/other.mp4', new ArrayBuffer(8)).arrayBuffer());
+  assert.equal(readVideoNetworkSource(third.video, otherDownload), undefined);
+});

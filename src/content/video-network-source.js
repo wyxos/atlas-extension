@@ -3,6 +3,8 @@ import { replacePageFunction } from './page-instrumentation.js';
 const queryEvent = 'atlas-extension-video-network-query';
 const resultEvent = 'atlas-extension-video-network-result';
 const maxEntries = 512;
+// Long videos list thousands of segments. Keep the master playlist's links too.
+const maxPlaylistParts = 8192;
 
 export function withVideoNetworkCandidate(asset, element) {
   if (asset.type !== 'video' || asset.source !== element?.ownerDocument?.location?.href) return asset;
@@ -36,14 +38,19 @@ export function createVideoNetworkSourceObserver(windowContext) {
   let sourceBuffers = new WeakMap();
   const objectUrls = new Map();
   const playlistByPart = new Map();
+  const playlists = new Map();
+  const downloadedPlaylists = new Map();
+  let streamCount = 0;
   const restore = [];
 
-  const remember = (map, key, value) => {
+  const remember = (map, key, value, limit = maxEntries) => {
     map.set(key, value);
-    if (map.size > maxEntries) map.delete(map.keys().next().value);
+    if (map.size > limit) map.delete(map.keys().next().value);
   };
   const rememberPlaylist = (text, url) => {
-    if (text.length > 256 * 1024 || !text.startsWith('#EXTM3U')) return;
+    if (!text.startsWith('#EXTM3U')) return;
+    remember(playlists, url, true);
+    if (text.length > 256 * 1024) return;
     // URI lines cover media segments and variants. URI attributes cover audio
     // renditions and initialization segments. Keys do not identify a video.
     for (const line of text.split(/\r?\n/)) {
@@ -57,7 +64,7 @@ export function createVideoNetworkSourceObserver(windowContext) {
         if (partUrl === url) continue;
         const previous = playlistByPart.get(partUrl);
         // A shared segment or rendition cannot identify a unique playlist.
-        remember(playlistByPart, partUrl, previous === undefined || previous === url ? url : null);
+        remember(playlistByPart, partUrl, previous === undefined || previous === url ? url : null, maxPlaylistParts);
       } catch { /* Skip invalid playlist entries. */ }
     }
   };
@@ -71,10 +78,24 @@ export function createVideoNetworkSourceObserver(windowContext) {
     if (!url || playlistByPart.has(url)) return undefined;
     return visited.size ? { url, kind: 'manifest' } : undefined;
   };
+  // Players often repackage segments before appending them, which hides where
+  // the bytes came from. Accept the playlist only when nothing else on the page
+  // could be the source: one stream, one playlist tree, and segments from it.
+  const onlyPlaylist = () => {
+    if (streamCount !== 1 || playlists.size === 0 || playlists.size >= maxEntries) return undefined;
+    const roots = new Set([...playlists.keys()].map(url => playlistByPart.has(url) ? mediaUrl(url)?.url : url));
+    const [url] = roots;
+    return roots.size === 1 && url && downloadedPlaylists.has(url) ? { url, kind: 'manifest' } : undefined;
+  };
   const sourceFor = (blobUrl) => {
     const record = objectUrls.get(blobUrl);
     if (record?.kind === 'direct') return record;
-    if (!record?.entries.size || record.incomplete) return undefined;
+    if (!record || record.conflict) return undefined;
+    if (record.repackaged) {
+      const source = onlyPlaylist();
+      return source && (!record.url || record.url === source.url) ? source : undefined;
+    }
+    if (!record.entries.size) return undefined;
     const sources = [...record.entries].map(mediaUrl);
     return sources[0] && sources.every(source => source?.url === sources[0].url) ? sources[0] : undefined;
   };
@@ -84,6 +105,8 @@ export function createVideoNetworkSourceObserver(windowContext) {
     if (typeof body === 'string') rememberPlaylist(body, url);
     else if (body && typeof body === 'object') {
       downloads.set(body, { url, kind: /^video\//i.test(type) ? 'direct' : undefined });
+      const playlist = mediaUrl(url);
+      if (playlist) remember(downloadedPlaylists, playlist.url, true);
     }
   };
   for (const method of ['blob', 'arrayBuffer', 'text']) {
@@ -125,7 +148,7 @@ export function createVideoNetworkSourceObserver(windowContext) {
       const download = downloads.get(object);
       if (download?.kind === 'direct') remember(objectUrls, url, download);
       else if (windowContext.MediaSource && object instanceof windowContext.MediaSource) {
-        const record = mediaSources.get(object) ?? { entries: new Set(), incomplete: false };
+        const record = mediaSources.get(object) ?? { entries: new Set() };
         mediaSources.set(object, record);
         remember(objectUrls, url, record);
       }
@@ -142,16 +165,20 @@ export function createVideoNetworkSourceObserver(windowContext) {
       const owner = sourceBuffers.get(this);
       if (!owner) return result;
       const download = downloads.get(bytes) ?? downloads.get(bytes?.buffer);
-      const record = mediaSources.get(owner) ?? { entries: new Set(), incomplete: false };
+      const record = mediaSources.get(owner) ?? { entries: new Set() };
+      if (!record.appended) {
+        record.appended = true;
+        streamCount += 1;
+      }
       if (download) {
         // Keep a bounded sample. Remember a conflicting source once observed.
         const source = mediaUrl(download.url);
-        if (!source || (record.url && record.url !== source.url)) record.incomplete = true;
+        if (!source || (record.url && record.url !== source.url)) record.conflict = true;
         else record.url = source.url;
         record.entries.add(download.url);
         if (record.entries.size > 12) record.entries.delete(record.entries.values().next().value);
       } else {
-        record.incomplete = true;
+        record.repackaged = true;
       }
       mediaSources.set(owner, record);
       return result;
@@ -170,6 +197,8 @@ export function createVideoNetworkSourceObserver(windowContext) {
     sourceBuffers = new WeakMap();
     objectUrls.clear();
     playlistByPart.clear();
+    playlists.clear();
+    downloadedPlaylists.clear();
     windowContext.removeEventListener(queryEvent, onQuery);
     for (const restoreProperty of restore.reverse()) restoreProperty();
   };
