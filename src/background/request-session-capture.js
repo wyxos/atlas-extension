@@ -12,6 +12,15 @@ export function normalizeSessionUrl(value) {
   } catch { return null; }
 }
 
+const manifestContentType = /^(?:application\/(?:vnd\.apple\.mpegurl|x-mpegurl|dash\+xml)|audio\/(?:x-)?mpegurl)\s*(?:;|$)/i;
+
+// A player requests a stream's playlist once, then keeps requesting segments.
+function isStreamManifest(url, responseHeaders) {
+  if (/\.(?:m3u8|mpd)$/i.test(new URL(url).pathname)) return true;
+  const type = responseHeaders?.find(header => String(header?.name).toLowerCase() === 'content-type')?.value;
+  return typeof type === 'string' && manifestContentType.test(type.trim());
+}
+
 export function isSessionHeader(name) {
   return allowedHeaders.has(name) || (/^x-[a-z0-9-]+$/.test(name)
     && !/^x-(forwarded|proxy|real-ip|atlas|debug)(-|$)/.test(name)
@@ -21,7 +30,7 @@ export function isSessionHeader(name) {
 // Credentials stay only in bounded worker memory. No storage, logging, polling,
 // or browser fetches: only requests the originating tab actually made.
 export function createRequestSessionCapture({ now = () => Date.now(), maxTabs = 64,
-  maxRequestsPerTab = 128, maxPending = 256, maxBytes = 2 * 1024 * 1024, maxAgeMs = 30 * 60 * 1000,
+  maxRequestsPerTab = 128, maxManifestsPerTab = 16, maxPending = 256, maxBytes = 2 * 1024 * 1024, maxAgeMs = 30 * 60 * 1000,
   mayCaptureRequest = () => true, mayCapturePage = () => true, onMainFrameNavigation = () => {},
 } = {}) {
   const tabs = new Map();
@@ -87,6 +96,7 @@ export function createRequestSessionCapture({ now = () => Date.now(), maxTabs = 
     pending.delete(details.requestId);
     if (!entry || details.statusCode < 200 || details.statusCode >= 400) return;
     entry.browserAccepted = true;
+    entry.manifest ||= isStreamManifest(entry.url, details.responseHeaders);
     entry.acceptedAt = now();
     entry.browserHeaders = entry.headers;
     mergePendingPage(entry);
@@ -102,13 +112,29 @@ export function createRequestSessionCapture({ now = () => Date.now(), maxTabs = 
     totalBytes += entry.bytes;
     entry.accountedBytes = entry.bytes;
     while (requests.size > maxRequestsPerTab) {
-      const first = requests.keys().next().value;
-      totalBytes -= requests.get(first).accountedBytes;
-      requests.delete(first);
+      const victim = evictionKey(requests);
+      totalBytes -= requests.get(victim).accountedBytes;
+      requests.delete(victim);
     }
     tabs.delete(entry.tabId);
     tabs.set(entry.tabId, requests);
     while (tabs.size > maxTabs || totalBytes > maxBytes) removeTab(tabs.keys().next().value);
+  }
+  // Segments, thumbnails and ads must not push out the playlist a reaction
+  // names as its video source. Playlists have their own smaller bound.
+  function evictionKey(requests) {
+    let oldestManifest;
+    let oldestOther;
+    let manifests = 0;
+    for (const [key, entry] of requests) {
+      if (entry.manifest) {
+        manifests += 1;
+        oldestManifest ??= key;
+      } else {
+        oldestOther ??= key;
+      }
+    }
+    return oldestOther === undefined || manifests > maxManifestsPerTab ? oldestManifest : oldestOther;
   }
   function observePage(details) {
     if (!Array.isArray(details.headers) || details.headers.length > 64) return;
@@ -204,7 +230,7 @@ export function createRequestSessionCapture({ now = () => Date.now(), maxTabs = 
     }, filter, ['requestHeaders', 'extraHeaders']);
     // Streaming media can stay open until playback ends. Capture once the server
     // accepts the request, without waiting for all media bytes to arrive.
-    chromeApi?.webRequest?.onResponseStarted?.addListener?.(complete, filter);
+    chromeApi?.webRequest?.onResponseStarted?.addListener?.(complete, filter, ['responseHeaders']);
     chromeApi?.webRequest?.onCompleted?.addListener?.(finish, filter);
     chromeApi?.webRequest?.onBeforeRedirect?.addListener?.(complete, filter);
     chromeApi?.webRequest?.onErrorOccurred?.addListener?.(details => pending.delete(details.requestId), filter);

@@ -75,6 +75,29 @@ test('bounded cache evicts old entries, clears retired tabs and rejects stale or
   assert.deepEqual(tiny.snapshot(4, [url]), []);
 });
 
+test('stream playlists outlive later segment and page traffic in a busy tab', () => {
+  const cache = createRequestSessionCapture({ maxRequestsPerTab: 4, maxManifestsPerTab: 2 });
+  const scope = { frameId: 0 };
+  const accept = (requestUrl, requestId, responseHeaders) => {
+    cache.observe({ tabId: 4, requestId, method: 'GET', type: 'xmlhttprequest', url: requestUrl, requestHeaders: [] });
+    cache.complete({ requestId, statusCode: 200, responseHeaders });
+  };
+  const master = 'https://cdn.test/key,1/media/multi=720p:/_TPL_.mp4.m3u8';
+  const typed = 'https://cdn.test/manifest?id=synthetic';
+  accept(master, 'master');
+  accept(typed, 'typed', [{ name: 'Content-Type', value: 'application/vnd.apple.mpegurl; charset=utf-8' }]);
+  for (let index = 0; index < 140; index += 1) accept(`https://cdn.test/segment-${index}.m4s`, `segment-${index}`);
+  assert.equal(cache.observedUrl(4, master, scope), true);
+  assert.equal(cache.observedUrl(4, typed, scope), true);
+  assert.equal(cache.observedUrl(4, 'https://cdn.test/segment-139.m4s', scope), true);
+  assert.equal(cache.observedUrl(4, 'https://cdn.test/segment-137.m4s', scope), false);
+
+  accept('https://cdn.test/third.mpd', 'third');
+  assert.equal(cache.observedUrl(4, master, scope), false);
+  assert.equal(cache.observedUrl(4, typed, scope), true);
+  assert.equal(cache.observedUrl(4, 'https://cdn.test/third.mpd', scope), true);
+});
+
 test('binds real event flow, captures ongoing accepted media and clears top-level navigation', () => {
   const cache = createRequestSessionCapture();
   const events = {};
@@ -82,6 +105,7 @@ test('binds real event flow, captures ongoing accepted media and clears top-leve
   cache.bind({ webRequest: Object.fromEntries(['onBeforeRequest', 'onBeforeSendHeaders', 'onResponseStarted',
     'onBeforeRedirect', 'onErrorOccurred'].map(name => [name, event(name)])), tabs: { onRemoved: event('removed') } });
   assert.deepEqual(events.onBeforeSendHeaders.options, ['requestHeaders', 'extraHeaders']);
+  assert.deepEqual(events.onResponseStarted.options, ['responseHeaders']);
   events.onBeforeSendHeaders.handler({ tabId: 4, requestId: 'one', method: 'GET', url,
     requestHeaders: [{ name: 'Authorization', value: 'synthetic' }] });
   events.onResponseStarted.handler({ requestId: 'one', statusCode: 200 });
