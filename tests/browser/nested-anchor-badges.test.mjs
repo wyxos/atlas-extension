@@ -7,6 +7,7 @@ import { before, beforeEach, after, test } from 'node:test';
 import { chromium } from 'playwright';
 import { buildExtension } from '../../src/release-core.mjs';
 import { nestedLinksFixture } from './fixtures/nested-links.mjs';
+import { pageExclusionsKey, widgetExclusionScopes } from '../../src/shared/page-exclusions.js';
 
 let root;
 let extension;
@@ -96,6 +97,12 @@ for (const width of [1280, 460]) {
     assert.equal(await link.evaluate(anchor => anchor === document.activeElement), true);
     assert.equal(context.pages().length, pageCount);
     assert.equal(await page.getByRole('alertdialog').count(), 0);
+    await assertBadge(page, 2, 'Open in another tab', 0);
+
+    // Hiding image widgets on a page keeps the status badges on its links.
+    await worker.evaluate(([key, value]) => globalThis.chrome.storage.local.set({ [key]: value }),
+      [pageExclusionsKey, Object.values(widgetExclusionScopes).map(scope => ({ scope, value: page.url() }))]);
+    await page.reload();
     await assertBadge(page, 2, 'Open in another tab', 0);
     assert.deepEqual(fixture.unexpected, []);
   });

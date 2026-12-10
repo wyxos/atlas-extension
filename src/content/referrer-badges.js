@@ -14,7 +14,6 @@ export function createReferrerBadgeManager({
   getCurrentPageUrl = () => globalThis.location?.href ?? '',
   getOverlayController,
   getVisibleRect,
-  isWidgetHidden = () => false,
   placeBadge = () => null,
   queueStatusCheck,
   removeBadgeHost = () => {},
@@ -182,7 +181,7 @@ export function createReferrerBadgeManager({
     statesById.set(id, nextState);
     if (dismissedBadgeElements.has(element)) return;
 
-    const displayState = isWidgetHidden(asset) ? null : resolveDisplayState(asset, nextState);
+    const displayState = resolveDisplayState(asset, nextState);
 
     if (displayState === null) {
       if (renderedIds.has(id)) {
@@ -291,11 +290,6 @@ export function createReferrerBadgeManager({
     getElement: (id) => elementsById.get(id),
     getKnownReferrerUrls,
     positionKnown,
-    refreshWidgets(types) {
-      for (const [id, asset] of assetsById) {
-        if (types.includes(asset.type)) render(id, statesById.get(id) ?? {});
-      }
-    },
     getAtlasStateByReferrerUrl,
     refreshKnownReferrers,
     remove,

@@ -81,7 +81,6 @@ const referrerBadges = createReferrerBadgeManager({
   getCurrentPageUrl: () => window.location.href,
   getOverlayController,
   getVisibleRect: getReferrerVisibleRect,
-  isWidgetHidden,
   placeBadge: (id, element, asset) => badgeHosts.placeBadge(id, element, asset, {
     variant: 'referrer',
     viewportPadding,
@@ -190,7 +189,6 @@ function setHiddenWidgetTypes(types) {
     const element = elementsById.get(id);
     presentAssetBadge(id, asset, element, getVisibleRect(element), badgeStatesById.get(id));
   }
-  referrerBadges.refreshWidgets(changedTypes);
 }
 function syncAsset(element) {
   if (!activity) return false;
