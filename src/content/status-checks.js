@@ -20,6 +20,9 @@ export function createStatusCheckQueue({
   const cachedReferrerStates = new Map();
   const checkedReferrerUrls = new Set();
   const pendingAssetSources = new Set();
+  // Status key -> an older URL the same file may be saved under. The key's own
+  // result wins; the fallback applies only when the key finds nothing.
+  const assetFallbackSources = new Map();
   const pendingMatchItems = new Map();
   const pendingOpenReferrerUrls = new Set();
   const requestedOpenReferrerUrls = new Set();
@@ -28,6 +31,9 @@ export function createStatusCheckQueue({
   let generation = 0;
 
   function queueAssetStatusCheck(source, options = {}) {
+    if (options.fallbackSource && options.fallbackSource !== source) {
+      assetFallbackSources.set(source, options.fallbackSource);
+    }
     const queuedMatchItem = queueMatchItem(options.matchItem, {
       targetKey: source,
       targetType: 'asset',
@@ -111,6 +117,7 @@ export function createStatusCheckQueue({
     cachedReferrerStates.clear();
     checkedReferrerUrls.clear();
     pendingAssetSources.clear();
+    assetFallbackSources.clear();
     pendingMatchItems.clear();
     pendingOpenReferrerUrls.clear();
     requestedOpenReferrerUrls.clear();
@@ -169,7 +176,8 @@ export function createStatusCheckQueue({
     }
 
     const shouldFetchStatus = assetUrls.length > 0 || referrerUrls.length > 0 || matchItems.length > 0;
-    const statusRequests = buildStatusRequests({ assetUrls, matchItems, referrerUrls });
+    const requestedAssetUrls = [...new Set(assetUrls.flatMap(url => [url, assetFallbackSources.get(url)].filter(Boolean)))];
+    const statusRequests = buildStatusRequests({ assetUrls: requestedAssetUrls, matchItems, referrerUrls });
     const [statusResult, openCountResult] = await Promise.allSettled([
       shouldFetchStatus
         ? fetchStatusBatches(statusRequests)
@@ -214,7 +222,8 @@ export function createStatusCheckQueue({
 
   function applyStatusPayload({ assetUrls, matchItems, payload, referrerUrls }) {
     for (const assetUrl of assetUrls) {
-      const state = payload.assets?.[assetUrl] ?? null;
+      const fallbackSource = assetFallbackSources.get(assetUrl);
+      const state = payload.assets?.[assetUrl] ?? (fallbackSource ? payload.assets?.[fallbackSource] : null) ?? null;
 
       const next = markAssetSourceChecked(assetUrl, state);
       if (next !== null) {
@@ -240,6 +249,11 @@ export function createStatusCheckQueue({
       const state = payload.matches?.[matchItem.lookup_id] ?? null;
 
       if (state === null) {
+        continue;
+      }
+
+      if (matchItem.targetType === 'asset' && assetFallbackSources.has(matchItem.targetKey)
+        && payload.assets?.[matchItem.targetKey]) {
         continue;
       }
 

@@ -1,3 +1,5 @@
+import { assetStatusSource } from './asset-status-source.js';
+
 export function createBadgeFileActions({
   assetsById,
   badgeStatesById,
@@ -37,7 +39,7 @@ export function createBadgeFileActions({
 
     try {
       await deleteFile({ fileId });
-      forgetAssetSource(asset.source);
+      forgetAssetSource(assetStatusSource(asset));
       if (!shouldApplyResponse(asset, assetsById.get(event.id))) {
         return;
       }

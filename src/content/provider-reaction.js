@@ -1,3 +1,5 @@
+import { assetStatusSource } from './asset-status-source.js';
+
 export async function submitReaction({ submit, onFailure = () => {} }) {
   try {
     return await submit(false);
@@ -8,6 +10,6 @@ export async function submitReaction({ submit, onFailure = () => {} }) {
 }
 
 export function matchesReactionFile(source, asset, currentState, nextState) {
-  return asset.source === source || (Number.isSafeInteger(nextState?.file?.id)
+  return assetStatusSource(asset) === source || (Number.isSafeInteger(nextState?.file?.id)
     && nextState.file.id === currentState?.file?.id);
 }

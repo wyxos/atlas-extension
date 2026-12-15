@@ -33,6 +33,8 @@ import { bindPageExclusionLifecycle } from './page-exclusion-lifecycle.js';
 import { createPageContentSession } from './page-content-session.js';
 import { widgetExclusionScopes } from '../shared/page-exclusions.js';
 import { createPerformanceDiagnostics } from '../shared/performance-diagnostics.js';
+import { assetStatusSource } from './asset-status-source.js';
+import { withVideoStatusSource } from './video-network-source.js';
 const assetSelector = 'img, video, audio';
 const scanDelayMs = 50;
 const statusCheckDelayMs = 100;
@@ -195,7 +197,7 @@ function syncAsset(element) {
   const rawAsset = describeAssetElement(element);
   const asset = rawAsset === null
     ? null
-    : decorateAssetWithMatchIdentity(rawAsset, { referrerUrl: window.location.href });
+    : withVideoStatusSource(decorateAssetWithMatchIdentity(rawAsset, { referrerUrl: window.location.href }), element);
   if (asset === null || !element?.isConnected) {
     removeBadge(element);
     return false;
@@ -228,7 +230,8 @@ function syncAsset(element) {
   }
   presentAssetBadge(id, asset, element, visibleRect, nextBadgeState);
   if (visibleRect !== null) {
-    statusChecks.queueAssetStatusCheck(asset.source, {
+    statusChecks.queueAssetStatusCheck(assetStatusSource(asset), {
+      fallbackSource: asset.statusSource ? asset.source : undefined,
       matchItem: statusMatchItemForAsset(asset, 'asset'),
     });
   }
@@ -275,7 +278,7 @@ function updateBadgeStateBySource(source, nextState) {
 }
 function clearAtlasAssetStateBySource(source) {
   for (const [id, asset] of assetsById.entries()) {
-    if (asset.source === source) {
+    if (assetStatusSource(asset) === source) {
       replaceBadgeState(id, stateWithoutAtlasAssetStatus(badgeStatesById.get(id)));
     }
   }
@@ -409,7 +412,7 @@ bindPageExclusionLifecycle({ setHiddenWidgetTypes, start: createPageContentSessi
     getInterests: () => ({
       referrerUrls: [window.location.href, ...referrerBadges.getKnownReferrerUrls(),
         ...[...assetsById.values()].map((asset) => asset.referrerUrl)],
-      sourceUrls: [...assetsById.values()].map((asset) => asset.source),
+      sourceUrls: [...assetsById.values()].flatMap((asset) => [asset.source, asset.statusSource].filter(Boolean)),
     }),
     onResyncRequired: handleResyncRequired,
   },

@@ -1,6 +1,7 @@
 import { initializeTabCounterBadge } from './tab-counter-badge.js';
 import { createDownloadEventRenderQueue } from './download-events.js';
 import { desktopMessageTypes } from '../shared/desktop-contract.js';
+import { videoNetworkChangeEvent } from './video-network-source.js';
 
 export const locationBridgeEventName = 'atlas-extension-location-change';
 
@@ -40,6 +41,7 @@ export function startContentRuntime({
   listenForOpenTabCounts({ mergeOpenReferrerCounts, signal });
   // An explicit scan must run even while automatic startup scanning is deferred.
   listenForManualScanRequests({ scanAssets, schedulePositionUpdate, signal });
+  listenForVideoNetworkChanges({ schedulePositionUpdate, signal });
   listenForAssetShortcuts({ handleAssetShortcut, signal });
   listenForReferrerOpenAttempts({ referrerOpenGuard, signal });
   listenForPageLocationChanges({
@@ -224,6 +226,12 @@ function listenForOpenTabCounts({ mergeOpenReferrerCounts, signal }) {
 
     mergeOpenReferrerCounts(message.urls ?? [], message.counts ?? {});
   }, signal);
+}
+
+// A streamed video's own URL is learned after playback starts. Re-sync the
+// known widgets then so their status lookup uses it.
+function listenForVideoNetworkChanges({ schedulePositionUpdate, signal }) {
+  window.addEventListener(videoNetworkChangeEvent, () => schedulePositionUpdate(), { signal });
 }
 
 function listenForManualScanRequests({ scanAssets, schedulePositionUpdate, signal }) {

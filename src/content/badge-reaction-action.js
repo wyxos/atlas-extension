@@ -94,7 +94,10 @@ export function createBadgeReactionAction({
       return;
     }
     try {
-      statusChecks.markAssetSourceChecked(reactionAsset.networkMediaCandidate && payload.asset_url ? payload.asset_url : asset.source, payload);
+      const savedSource = reactionAsset.networkMediaCandidate && payload.asset_url ? payload.asset_url : asset.source;
+      statusChecks.markAssetSourceChecked(savedSource, payload);
+      // Keep a streamed video's own status key current so a rescan keeps it.
+      if (asset.statusSource && asset.statusSource !== savedSource) statusChecks.markAssetSourceChecked(asset.statusSource, payload);
       if (shouldApplyAssetResponse(asset, assetsById.get(event.id))) {
         updateBadgeState(event.id, {
           ...payload, isBusy: false, reactionFailure: null, submittingReaction: null,

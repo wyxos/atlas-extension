@@ -2,6 +2,8 @@ import { replacePageFunction } from './page-instrumentation.js';
 
 const queryEvent = 'atlas-extension-video-network-query';
 const resultEvent = 'atlas-extension-video-network-result';
+// Sent with a blob URL when the source behind that stream is learned or changes.
+export const videoNetworkChangeEvent = 'atlas-extension-video-network-change';
 const maxEntries = 512;
 // Long videos list thousands of segments. Keep the master playlist's links too.
 const maxPlaylistParts = 8192;
@@ -10,6 +12,25 @@ export function withVideoNetworkCandidate(asset, element) {
   if (asset.type !== 'video' || asset.source !== element?.ownerDocument?.location?.href) return asset;
   const networkMediaCandidate = readVideoNetworkSource(element);
   return networkMediaCandidate ? { ...asset, networkMediaCandidate } : asset;
+}
+
+// A streamed video falls back to the page URL as its source, which every
+// video on the page shares. Reactions save the stream's own URL, so status
+// lookups use it too, with the page URL kept as a fallback for older saves.
+export function withVideoStatusSource(asset, element) {
+  const url = withoutFragment(withVideoNetworkCandidate(asset, element).networkMediaCandidate?.url);
+  return url && url !== asset.source ? { ...asset, statusSource: url } : asset;
+}
+
+// Match the URL a reaction saves: the background drops the fragment.
+function withoutFragment(value) {
+  try {
+    const url = new URL(value);
+    url.hash = '';
+    return url.href;
+  } catch {
+    return undefined;
+  }
 }
 
 export function readVideoNetworkSource(element, windowContext = globalThis.window) {
@@ -99,6 +120,17 @@ export function createVideoNetworkSourceObserver(windowContext) {
     const sources = [...record.entries].map(mediaUrl);
     return sources[0] && sources.every(source => source?.url === sources[0].url) ? sources[0] : undefined;
   };
+  // The source is usually learned only after the player appends bytes, well
+  // after the widget's first lookup. Announce each change once per stream.
+  const announce = (record) => {
+    for (const blobUrl of record.blobUrls ?? []) {
+      const url = sourceFor(blobUrl)?.url ?? '';
+      if (record.announced?.get(blobUrl) === url) continue;
+      record.announced ??= new Map();
+      record.announced.set(blobUrl, url);
+      windowContext.dispatchEvent(new windowContext.CustomEvent(videoNetworkChangeEvent, { detail: blobUrl }));
+    }
+  };
 
   const trackBody = (body, url, type = '') => {
     if (!active || !url || !/^https?:\/\//i.test(url)) return;
@@ -149,6 +181,7 @@ export function createVideoNetworkSourceObserver(windowContext) {
       if (download?.kind === 'direct') remember(objectUrls, url, download);
       else if (windowContext.MediaSource && object instanceof windowContext.MediaSource) {
         const record = mediaSources.get(object) ?? { entries: new Set() };
+        (record.blobUrls ??= new Set()).add(url);
         mediaSources.set(object, record);
         remember(objectUrls, url, record);
       }
@@ -181,6 +214,9 @@ export function createVideoNetworkSourceObserver(windowContext) {
         record.repackaged = true;
       }
       mediaSources.set(owner, record);
+      try {
+        announce(record);
+      } catch { /* Observation must leave playback intact. */ }
       return result;
   }));
   const onQuery = (event) => {

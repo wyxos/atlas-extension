@@ -1,6 +1,11 @@
 import { areResponsiveImageVariants } from './assets.js';
 
 export function stateForSyncedAsset(previousAsset, nextAsset, currentState, element) {
+  // The same element can switch streams while the page URL stays the same.
+  if (previousAsset?.statusSource && nextAsset.statusSource
+    && previousAsset.statusSource !== nextAsset.statusSource) {
+    return null;
+  }
   if (!previousAsset || previousAsset.source === nextAsset.source) {
     return currentState ?? null;
   }

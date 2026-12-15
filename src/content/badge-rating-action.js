@@ -1,4 +1,5 @@
 import { resolveStateFileId } from './state-file-id.js';
+import { assetStatusSource } from './asset-status-source.js';
 
 export function createBadgeRatingAction({
   assetsById, badgeStatesById, saveRating, updateBadgeState, updateBadgeStateBySource, markSaved, reportFailure,
@@ -6,7 +7,7 @@ export function createBadgeRatingAction({
   const pendingFiles = new Set();
 
   return async function rateBadge({ id, contentRating }) {
-    const source = assetsById.get(id)?.source;
+    const source = assetStatusSource(assetsById.get(id));
     const state = badgeStatesById.get(id);
     if (!source || state?.isBusy || state?.isDeleting) return;
 
@@ -29,7 +30,7 @@ export function createBadgeRatingAction({
       reportFailure(`Could not save rating · ${error.message}`);
     } finally {
       pendingFiles.delete(fileId);
-      if (assetsById.get(id)?.source === source) updateBadgeState(id, { isRatingSaving: false });
+      if (assetStatusSource(assetsById.get(id)) === source) updateBadgeState(id, { isRatingSaving: false });
     }
   };
 }

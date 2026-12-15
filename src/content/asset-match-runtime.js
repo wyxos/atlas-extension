@@ -1,6 +1,7 @@
 import { deriveAssetMatchIdentity, deriveReferrerMatchIdentity } from '../shared/asset-match-identity.js';
 import { browserPageContext } from './browser-page-context.js';
 import { captureProviderIdentity } from './provider-identities.js';
+import { assetStatusSource } from './asset-status-source.js';
 
 export function decorateAssetWithMatchIdentity({
   asset,
@@ -42,7 +43,7 @@ export function statusMatchItemForAsset(asset, variant) {
     return null;
   }
 
-  const targetKey = variant === 'referrer' ? asset.referrerUrl : asset.source;
+  const targetKey = variant === 'referrer' ? asset.referrerUrl : assetStatusSource(asset);
   if (typeof targetKey !== 'string' || targetKey.trim() === '') {
     return null;
   }
@@ -53,7 +54,7 @@ export function statusMatchItemForAsset(asset, variant) {
     lookup_id: lookupIdForTarget(variant, targetKey),
     ...(variant === 'asset' && asset.providerReferrerUrl ? {
       referrer_url: asset.providerReferrerUrl,
-      asset_url: asset.source,
+      asset_url: assetStatusSource(asset),
     } : {}),
   };
 }
