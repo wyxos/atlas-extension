@@ -260,6 +260,9 @@ function listenForAssetShortcuts({ handleAssetShortcut, signal }) {
   window.addEventListener('click', handleAssetShortcut, options);
   window.addEventListener('contextmenu', handleAssetShortcut, options);
   window.addEventListener('mousedown', handleAssetShortcut, options);
+  // Side button releases, so a Save press does not also navigate the page.
+  window.addEventListener('mouseup', handleAssetShortcut, options);
+  window.addEventListener('auxclick', handleAssetShortcut, options);
 }
 
 function listenForReferrerOpenAttempts({ referrerOpenGuard, signal }) {

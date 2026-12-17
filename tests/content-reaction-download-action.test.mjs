@@ -42,6 +42,13 @@ test('maps re-reaction dialog choices to download actions', async () => {
   }), null);
   assert.equal(await resolveDownloadActionForReaction({
     ...baseRequest,
+    event: { type: 'save' },
+    confirmReactionUpdate: async () => {
+      throw new Error('a Save keeps the reaction, so no update dialog opens');
+    },
+  }), undefined);
+  assert.equal(await resolveDownloadActionForReaction({
+    ...baseRequest,
     currentState: {},
     confirmReactionUpdate: async () => {
       throw new Error('dialog should not open');

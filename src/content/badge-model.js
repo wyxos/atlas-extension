@@ -9,10 +9,10 @@ export function createBadgePresentation(asset, visibleRect, viewportPadding, sta
   const file = normalizeFileState(state.file);
   const blacklistedAt = stringOrNull(state.blacklisted_at ?? state.blacklistedAt);
   const progressPercent = resolveProgressPercent(download);
-  const progressLabel = formatProgressLabel(download, progressPercent);
   const reaction = normalizeReaction(state.reaction);
   const reactionFailure = normalizeReactionFailure(state.reactionFailure);
   const activeReaction = blacklistedAt !== null ? 'blacklist' : reaction;
+  const progressLabel = formatProgressLabel(download, progressPercent, activeReaction);
   const isDownloaded = isDownloadedState(download);
 
   return {
@@ -249,19 +249,22 @@ function resolveProgressPercent(download) {
   return download.progress_percent;
 }
 
-function formatProgressLabel(download, progressPercent) {
+function formatProgressLabel(download, progressPercent, activeReaction) {
   if (download === null) {
     return '';
   }
 
+  // A Save downloads without a reaction, so only claim a reaction when one exists.
+  const saved = activeReaction === null ? 'Saved' : 'Reaction saved';
+
   if (download.retry_disposition === 'retryable') {
     return Number.isInteger(download.attempt)
-      ? `Reaction saved · Download retrying · Attempt ${download.attempt}`
-      : 'Reaction saved · Download retrying';
+      ? `${saved} · Download retrying · Attempt ${download.attempt}`
+      : `${saved} · Download retrying`;
   }
 
   if (download.status === 'failed') {
-    return 'Reaction saved · Download failed';
+    return `${saved} · Download failed`;
   }
 
   if (download.status === 'canceled') {

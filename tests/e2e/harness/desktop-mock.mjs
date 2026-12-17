@@ -36,7 +36,8 @@ export const desktopCapabilities = Object.freeze([
   'browser-authenticated-download-v1', 'pairing-name-v1',
   'asset-content-rating-v1', 'widget-placement-reset-v1',
 ]);
-const reactionTypes = new Set(['love', 'like', 'funny', 'blacklist']);
+// "save" downloads the file without writing or changing its reaction.
+const reactionTypes = new Set(['love', 'like', 'funny', 'blacklist', 'save']);
 const ratings = new Set(['sfw', 'sketchy', 'nsfw']);
 const downloadActions = new Set(['queue', 'skip', 'force']);
 // AssetMetadata in extension_assets.rs has no deny_unknown_fields: unknown
@@ -202,6 +203,9 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
         if (idempotency.has(key)) return ok(201, idempotency.get(key));
         const error = validateReaction(body);
         if (error) return fail(400, 'REACTION_FAILED', error);
+        if (body.type === 'save' && [...files.values()].some(record => record.url === body.asset_url && record.blacklisted_at)) {
+          return fail(409, 'FILE_BLACKLISTED', 'This file is banned in Atlas. React to download it.');
+        }
         const { file, downloadRequested } = applyReaction(body);
         const data = reactionResponse(file, body, downloadRequested);
         idempotency.set(key, data);
@@ -293,7 +297,7 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
       file.blacklisted_at = new Date().toISOString();
       file.reaction = null;
     } else {
-      file.reaction = body.type;
+      if (body.type !== 'save') file.reaction = body.type;
       downloadRequested = action !== 'skip' && (action === 'force' || !file.downloaded_at);
     }
     if (downloadRequested) file.download = { status: 'queued', progress_percent: 0, transfer_id: file.id + 400, generation: 1 };
@@ -304,7 +308,7 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
     return {
       asset_url: body.asset_url,
       file: { id: file.id, url: file.url, referrer_url: file.referrer_url, ...ratingPayload(file) },
-      reaction: body.type === 'blacklist' ? null : { type: body.type },
+      reaction: file.reaction ? { type: file.reaction } : null,
       blacklisted_at: body.type === 'blacklist' ? file.blacklisted_at : null,
       download: { requested: downloadRequested, file_id: file.id, status: downloadRequested ? 'queued' : null,
         progress_percent: downloadRequested ? 0 : null, downloaded_at: null, error: null, error_code: null,

@@ -6,7 +6,8 @@ export async function resolveDownloadActionForReaction({
 }) {
   const currentReaction = resolveCurrentReaction(currentState);
 
-  if (currentReaction === null || event.type === 'blacklist') {
+  // Save never changes the reaction, so there is no reaction update to confirm.
+  if (currentReaction === null || event.type === 'blacklist' || event.type === 'save') {
     return undefined;
   }
 

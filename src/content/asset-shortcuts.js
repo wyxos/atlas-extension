@@ -22,6 +22,13 @@ const suppressedShortcutTargetSelector = [
   '#atlas-extension-asset-overlay',
 ].join(',');
 
+// Mouse side buttons (back and forward). The browser navigates when one is
+// released, so a claimed press also swallows that button's mouseup and auxclick.
+const sideButtons = new Set([3, 4]);
+const claimedSideButtons = new Set();
+
+// Alt + left click: Favorite. Alt + middle click: Like. Alt + right click: Ban.
+// Alt + side button: Save (download without reacting).
 export function reactionFromAssetShortcutEvent(event) {
   if (!event?.altKey) {
     return null;
@@ -39,6 +46,10 @@ export function reactionFromAssetShortcutEvent(event) {
     return 'blacklist';
   }
 
+  if (event.type === 'mousedown' && isSaveShortcutButton(event)) {
+    return 'save';
+  }
+
   return null;
 }
 
@@ -50,6 +61,10 @@ export function flipCloseTabFromShortcutEvent(event) {
 }
 
 export function handleAssetShortcutEvent(event, options) {
+  if (swallowClaimedSideButtonEvent(event)) {
+    return true;
+  }
+
   const type = reactionFromAssetShortcutEvent(event);
 
   if (type === null || hasSuppressedShortcutTarget(event)) {
@@ -65,8 +80,7 @@ export function handleAssetShortcutEvent(event, options) {
     return false;
   }
 
-  event.preventDefault?.();
-  event.stopPropagation?.();
+  claimShortcutEvent(event);
   options?.onReact?.({ id, type, ...flipCloseTabOption(event) });
 
   return true;
@@ -82,8 +96,45 @@ export function reactionFromBadgeShortcutEvent(event) {
   return type;
 }
 
+// Keep the page from handling a gesture Atlas used. A side button press also
+// claims that button's release, even if Alt is let go first.
+export function claimShortcutEvent(event) {
+  event.preventDefault?.();
+  event.stopPropagation?.();
+
+  if (event?.type === 'mousedown' && sideButtons.has(event.button)) {
+    claimedSideButtons.add(event.button);
+  }
+}
+
 export function flipCloseTabOption(event) {
   return flipCloseTabFromShortcutEvent(event) ? { flipCloseTab: true } : {};
+}
+
+function isSaveShortcutButton(event) {
+  return sideButtons.has(event.button) && event.shiftKey !== true && event.metaKey !== true;
+}
+
+function swallowClaimedSideButtonEvent(event) {
+  if (event?.type === 'mousedown') {
+    // A new press starts a new gesture; forget a release that never arrived.
+    claimedSideButtons.delete(event.button);
+    return false;
+  }
+
+  if ((event?.type !== 'mouseup' && event?.type !== 'auxclick') || !claimedSideButtons.has(event.button)) {
+    return false;
+  }
+
+  event.preventDefault?.();
+  event.stopPropagation?.();
+  event.stopImmediatePropagation?.();
+
+  if (event.type === 'auxclick') {
+    claimedSideButtons.delete(event.button);
+  }
+
+  return true;
 }
 
 function registeredAssetIdFromEvent(event, getAssetIdForElement) {

@@ -24,6 +24,7 @@ export function createBadgeReactionAction({
     if (asset === undefined || currentState.isBusy || currentState.isDeleting || currentState.isRatingSaving) return;
     const reactionAsset = withVideoNetworkCandidate(asset, elementsById.get(event.id));
     const reactionStartedAt = performanceDiagnostics.start();
+    const failurePrefix = event.type === 'save' ? 'Save request failed' : 'Reaction request failed';
     const downloadAction = await resolveDownloadActionForReaction({
       asset,
       confirmReactionUpdate: (request) => getOverlayController().confirmReactionUpdate(request),
@@ -58,7 +59,7 @@ export function createBadgeReactionAction({
         onFailure: (error) => {
           if (signal.aborted) return;
           const failure = reactionFailureFromError(error);
-          reactionNotice = `Reaction request failed · ${failure.message}`;
+          reactionNotice = `${failurePrefix} · ${failure.message}`;
           showOperationError(reactionNotice);
           if (shouldApplyAssetResponse(asset, assetsById.get(event.id))) {
             updateBadgeState(event.id, { reactionFailure: failure });
@@ -80,7 +81,7 @@ export function createBadgeReactionAction({
       }
     } catch (error) {
       if (signal.aborted) return;
-      showOperationError(`Reaction request failed · ${reactionFailureFromError(error).message}`);
+      showOperationError(`${failurePrefix} · ${reactionFailureFromError(error).message}`);
       if (shouldApplyAssetResponse(asset, assetsById.get(event.id))) {
         updateBadgeState(event.id, {
           isBusy: false,
@@ -112,7 +113,7 @@ export function createBadgeReactionAction({
       if (signal.aborted) return;
       const closeTabError = closeIntent?.closeResult?.error;
       if (closeTabError) {
-        showOperationError('The reaction was saved, but Chrome could not close the tab.');
+        showOperationError(`${event.type === 'save' ? 'The file was saved' : 'The reaction was saved'}, but Chrome could not close the tab.`);
         updateBadgeState(event.id, { closeTabError });
       }
     } catch (error) {

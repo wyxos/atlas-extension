@@ -246,3 +246,31 @@ test('flipping turns every closing mode off and Off into after queue', () => {
   assert.equal(flippedCloseTabMode(closeTabModes.afterQueue), closeTabModes.off);
   assert.equal(flippedCloseTabMode(closeTabModes.onComplete), closeTabModes.off);
 });
+
+test('a Save closes the tab like a positive reaction once its download queues', async () => {
+  const intents = [];
+  const options = {
+    loadModeForSiteDomain: async () => closeTabModes.afterQueue,
+    locationContext: { href: 'https://example.test/post/1' },
+    reactionType: 'save',
+    sendIntent: async (intent) => {
+      intents.push(intent);
+      return { ok: true };
+    },
+  };
+
+  await armCloseTabForReaction({
+    asset_url: 'https://cdn.example.test/saved.jpg',
+    download: { requested: true, status: 'queued' },
+    reaction: null,
+  }, options);
+  await armCloseTabForReaction({
+    asset_url: 'https://cdn.example.test/already-saved.jpg',
+    download: { requested: false, status: null },
+    reaction: null,
+  }, options);
+
+  assert.equal(intents.length, 1);
+  assert.deepEqual(intents[0].assetUrls, ['https://cdn.example.test/saved.jpg']);
+  assert.equal(intents[0].waitForDownloads, undefined);
+});

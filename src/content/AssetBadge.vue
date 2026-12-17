@@ -14,7 +14,7 @@ import {
 } from "@lucide/vue";
 import { computed } from "vue";
 import { closeTabModes } from "../shared/close-tab-preferences.js";
-import { flipCloseTabOption, reactionFromBadgeShortcutEvent } from "./asset-shortcuts.js";
+import { claimShortcutEvent, flipCloseTabOption, reactionFromBadgeShortcutEvent } from "./asset-shortcuts.js";
 import { reactionOptions } from "./reaction-options.js";
 
 const props = defineProps({
@@ -128,8 +128,7 @@ function handleBadgeShortcut(event) {
     return;
   }
 
-  event.preventDefault();
-  event.stopPropagation();
+  claimShortcutEvent(event);
   emit("react", type, flipCloseTabOption(event));
 }
 </script>

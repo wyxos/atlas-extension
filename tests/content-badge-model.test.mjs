@@ -332,6 +332,7 @@ test('renders structured reaction and download failures without failed zero-perc
     },
   });
   const downloadFailure = createBadgePresentation(asset, null, 4, {
+    reaction: { type: 'love' },
     download: {
       attempt: 3,
       error_code: 'source_not_found',
@@ -359,6 +360,7 @@ test('renders a saved reaction separately from its retrying download', () => {
     source: 'https://example.test/retrying.jpg',
     type: 'image',
   }, null, 4, {
+    reaction: { type: 'like' },
     download: {
       attempt: 2,
       error_code: 'network',
@@ -371,6 +373,30 @@ test('renders a saved reaction separately from its retrying download', () => {
 
   assert.equal(badge.progressLabel, 'Reaction saved · Download retrying · Attempt 2');
   assert.equal(badge.failureMessage, undefined);
+});
+
+test('a Save downloads without claiming or highlighting a reaction', () => {
+  const asset = { resolution: null, source: 'https://example.test/saved.jpg', type: 'image' };
+  const submitting = createBadgePresentation(asset, null, 4, { isBusy: true, submittingReaction: 'save' });
+  const retrying = createBadgePresentation(asset, null, 4, {
+    reaction: null,
+    download: { attempt: 2, progress_percent: 10, retry_disposition: 'retryable', status: 'pending' },
+  });
+  const failed = createBadgePresentation(asset, null, 4, {
+    reaction: null,
+    download: { error_code: 'network', progress_percent: 0, retry_disposition: 'terminal', status: 'failed' },
+  });
+  const queued = createBadgePresentation(asset, null, 4, {
+    reaction: null,
+    download: { progress_percent: 0, requested: true, status: 'queued' },
+  });
+
+  assert.equal(submitting.submittingReaction, null);
+  assert.equal(submitting.activeReaction, null);
+  assert.equal(retrying.progressLabel, 'Saved · Download retrying · Attempt 2');
+  assert.equal(failed.progressLabel, 'Saved · Download failed');
+  assert.equal(queued.activeReaction, null);
+  assert.equal(queued.progressLabel, 'queued · 0%');
 });
 
 test('creates compact referrer badge presentation data', () => {
