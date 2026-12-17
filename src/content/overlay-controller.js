@@ -12,6 +12,7 @@ export function createAssetOverlay(shadowRoot, options = {}) {
     reactionRequest: null,
     errorMessage: null,
     collectionActive: false,
+    flipCloseHeld: false,
   });
   const mountElement = document.createElement('div');
   const dialogMountElement = document.createElement('div');
@@ -26,6 +27,7 @@ export function createAssetOverlay(shadowRoot, options = {}) {
         cancelInspection: options.cancelInspection,
         inspectReaction: options.inspectReaction,
         confirmRequest: state.confirmRequest,
+        flipCloseHeld: state.flipCloseHeld,
         onBatchToggle: options.onBatchToggle,
         onCloseModeChange: options.onCloseModeChange,
         onDelete: options.onDelete,
@@ -115,6 +117,9 @@ export function createAssetOverlay(shadowRoot, options = {}) {
       if (badgeIndex >= 0) {
         state.badges.splice(badgeIndex, 1);
       }
+    },
+    setFlipCloseHeld(held) {
+      state.flipCloseHeld = held === true;
     },
     setBadgesVisible(visible) {
       mountElement.style.display = visible !== false ? '' : 'none';

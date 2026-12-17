@@ -298,7 +298,7 @@ function handleBadgeReaction(event) {
   const asset = assetsById.get(event.id);
   if (signal && asset) return gallery.react(
     delayed => performBadgeReaction(event, signal, gallery, delayed ? asset : null),
-    JSON.stringify([event.id, event.type, asset.source, event.keepTabOpen === true]),
+    JSON.stringify([event.id, event.type, asset.source, event.flipCloseTab === true]),
   );
 }
 const performBadgeReaction = createBadgeReactionAction({
@@ -425,15 +425,16 @@ bindPageExclusionLifecycle({ setHiddenWidgetTypes, start: createPageContentSessi
         ...state, reactionFailure: null, isBusy: false, submittingReaction: null,
       }),
     }),
-    closeAfterReaction: (payload, reactionType, signal, canAutoClose, keepTabOpen) => armCloseTabForReaction(payload, {
+    closeAfterReaction: (payload, reactionType, signal, canAutoClose, flipCloseTab) => armCloseTabForReaction(payload, {
       loadModeForSiteDomain: closeTabMode.loadModeForReaction,
-      locationContext: window.location, reactionType, signal, canAutoClose, keepTabOpen,
+      locationContext: window.location, reactionType, signal, canAutoClose, flipCloseTab,
     }),
   },
   runtime: {
     onDomRemoved: browserActions.sync,
     getOpenReferrerCounts: () => openReferrerCounts,
     handleAssetShortcut,
+    handleFlipCloseModifier: (held) => overlayController?.setFlipCloseHeld(held),
     handleConnectionLost: () => showOperationError('Atlas Desktop disconnected. Check the Desktop connection.'),
     handleDownloadEvent: (payload) => applyDownloadEvent(payload, {
       markAssetSourceChecked: statusChecks.markAssetSourceChecked,

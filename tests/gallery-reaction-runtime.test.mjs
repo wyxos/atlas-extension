@@ -50,15 +50,15 @@ test('a gallery still reports a Chrome close failure when Chrome returns an erro
   assert.deepEqual(errors, ['The gallery was queued, but Chrome could not close the tab.']);
 });
 
-test('a gallery started with Alt + Ctrl keeps the tab open', async () => {
+test('a gallery started with Alt + Ctrl flips the close tab setting', async () => {
   const intents = [];
-  const startGallery = async (event) => {
+  const startGallery = async (event, siteMode = closeTabModes.afterQueue) => {
     const runtime = createGalleryReactionRuntime({
       getOverlay: () => ({ showError() {} }),
       updateBadgeState() {},
-      closeAfterReaction: (payload, reactionType, signal, canAutoClose, keepTabOpen) => armCloseTabForReaction(payload, {
-        keepTabOpen,
-        loadModeForSiteDomain: async () => closeTabModes.afterQueue,
+      closeAfterReaction: (payload, reactionType, signal, canAutoClose, flipCloseTab) => armCloseTabForReaction(payload, {
+        flipCloseTab,
+        loadModeForSiteDomain: async () => siteMode,
         locationContext: new URL('https://fixture.test/gallery'),
         sendIntent: intent => intents.push(intent),
       }),
@@ -70,11 +70,15 @@ test('a gallery started with Alt + Ctrl keeps the tab open', async () => {
     await runtime.react(() => runtime.start({ id: 'synthetic', event }));
   };
 
-  await startGallery({ type: 'like', keepTabOpen: true });
+  await startGallery({ type: 'like', flipCloseTab: true });
   assert.deepEqual(intents, []);
 
   await startGallery({ type: 'like' });
   assert.equal(intents.length, 1);
+
+  await startGallery({ type: 'like', flipCloseTab: true }, closeTabModes.off);
+  assert.equal(intents.length, 2);
+  assert.equal(intents[1].mode, closeTabModes.afterQueue);
 });
 
 function fixture() {

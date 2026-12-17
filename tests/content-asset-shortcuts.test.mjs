@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import {
   handleAssetShortcutEvent,
-  keepTabOpenFromShortcutEvent,
+  flipCloseTabFromShortcutEvent,
   reactionFromAssetShortcutEvent,
   reactionFromBadgeShortcutEvent,
 } from '../src/content/asset-shortcuts.js';
@@ -140,13 +140,13 @@ test('suppresses badge-local shortcuts from widget controls', () => {
   }
 });
 
-test('Alt + Ctrl reacts as usual and asks to keep the tab open', () => {
+test('Alt + Ctrl reacts as usual and asks to flip the close tab setting', () => {
   assert.equal(reactionFromAssetShortcutEvent(createEvent({ ctrlKey: true, button: 0, type: 'click' })), 'love');
   assert.equal(reactionFromAssetShortcutEvent(createEvent({ ctrlKey: true, button: 1, type: 'mousedown' })), 'like');
   assert.equal(reactionFromAssetShortcutEvent(createEvent({ ctrlKey: true, button: 2, type: 'contextmenu' })), 'blacklist');
-  assert.equal(keepTabOpenFromShortcutEvent(createEvent({ ctrlKey: true })), true);
-  assert.equal(keepTabOpenFromShortcutEvent(createEvent({ ctrlKey: false })), false);
-  assert.equal(keepTabOpenFromShortcutEvent(createEvent({ altKey: false, ctrlKey: true })), false);
+  assert.equal(flipCloseTabFromShortcutEvent(createEvent({ ctrlKey: true })), true);
+  assert.equal(flipCloseTabFromShortcutEvent(createEvent({ ctrlKey: false })), false);
+  assert.equal(flipCloseTabFromShortcutEvent(createEvent({ altKey: false, ctrlKey: true })), false);
 
   const asset = createNode();
   const reactions = [];
@@ -159,7 +159,7 @@ test('Alt + Ctrl reacts as usual and asks to keep the tab open', () => {
   handleAssetShortcutEvent(createEvent({ path: [asset], type: 'click' }), options);
 
   assert.deepEqual(reactions, [
-    { id: 'asset-1', type: 'love', keepTabOpen: true },
+    { id: 'asset-1', type: 'love', flipCloseTab: true },
     { id: 'asset-1', type: 'love' },
   ]);
 });

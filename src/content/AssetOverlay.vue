@@ -11,6 +11,7 @@ const props = defineProps({
   collectionActive: { type: Boolean, default: false },
   cancelInspection: { type: Function, default: null },
   errorMessage: { type: String, default: null },
+  flipCloseHeld: { type: Boolean, default: false },
   inspectReaction: { type: Function, default: null },
   badges: {
     type: Array,
@@ -83,6 +84,7 @@ async function dismissSettingsBadge() {
       <AssetBadge
         v-else
         :badge="badge"
+        :flip-close-held="flipCloseHeld"
         @placement-change="$emit('placement-change', { id: badge.id, ...$event })"
         @rate="$emit('rate', { id: badge.id, contentRating: $event })"
         @react="(type, options) => $emit('react', { id: badge.id, type, ...options })"
@@ -98,6 +100,7 @@ async function dismissSettingsBadge() {
       <AssetBadge
         v-else
         :badge="badge"
+        :flip-close-held="flipCloseHeld"
         @placement-change="$emit('placement-change', { id: badge.id, ...$event })"
         @rate="$emit('rate', { id: badge.id, contentRating: $event })"
         @react="(type, options) => $emit('react', { id: badge.id, type, ...options })"

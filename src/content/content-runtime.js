@@ -2,11 +2,13 @@ import { initializeTabCounterBadge } from './tab-counter-badge.js';
 import { createDownloadEventRenderQueue } from './download-events.js';
 import { desktopMessageTypes } from '../shared/desktop-contract.js';
 import { videoNetworkChangeEvent } from './video-network-source.js';
+import { listenForFlipCloseModifier } from './flip-close-modifier.js';
 
 export const locationBridgeEventName = 'atlas-extension-location-change';
 
 export function startContentRuntime({
   handleAssetShortcut,
+  handleFlipCloseModifier = () => {},
   getOpenReferrerCounts,
   handleConnectionLost,
   handleDownloadEvent,
@@ -43,6 +45,7 @@ export function startContentRuntime({
   listenForManualScanRequests({ scanAssets, schedulePositionUpdate, signal });
   listenForVideoNetworkChanges({ schedulePositionUpdate, signal });
   listenForAssetShortcuts({ handleAssetShortcut, signal });
+  listenForFlipCloseModifier({ onChange: handleFlipCloseModifier, signal });
   listenForReferrerOpenAttempts({ referrerOpenGuard, signal });
   listenForPageLocationChanges({
     getOpenReferrerCounts,

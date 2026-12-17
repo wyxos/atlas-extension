@@ -42,9 +42,10 @@ export function reactionFromAssetShortcutEvent(event) {
   return null;
 }
 
-// Ctrl added to an Alt reaction shortcut saves the reaction but leaves this
-// tab open, whatever the site's close tab setting is.
-export function keepTabOpenFromShortcutEvent(event) {
+// Ctrl added to an Alt reaction shortcut flips the site's close tab setting
+// for that reaction: a closing site keeps the tab open, and a site set to Off
+// closes it once the download queues.
+export function flipCloseTabFromShortcutEvent(event) {
   return event?.altKey === true && event.ctrlKey === true;
 }
 
@@ -66,7 +67,7 @@ export function handleAssetShortcutEvent(event, options) {
 
   event.preventDefault?.();
   event.stopPropagation?.();
-  options?.onReact?.({ id, type, ...keepTabOpenOption(event) });
+  options?.onReact?.({ id, type, ...flipCloseTabOption(event) });
 
   return true;
 }
@@ -81,8 +82,8 @@ export function reactionFromBadgeShortcutEvent(event) {
   return type;
 }
 
-export function keepTabOpenOption(event) {
-  return keepTabOpenFromShortcutEvent(event) ? { keepTabOpen: true } : {};
+export function flipCloseTabOption(event) {
+  return flipCloseTabFromShortcutEvent(event) ? { flipCloseTab: true } : {};
 }
 
 function registeredAssetIdFromEvent(event, getAssetIdForElement) {

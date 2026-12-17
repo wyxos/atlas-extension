@@ -72,6 +72,45 @@ export function getOverlayStyles() {
       text-align: right;
     }
 
+    .atlas-static-asset-kind { grid-area: 1 / 1; }
+    .atlas-static-meta .atlas-static-drag-handle { grid-area: 1 / 2; }
+    .atlas-static-timestamp { grid-area: 1 / 3; }
+    .atlas-static-meta .atlas-static-settings { grid-area: 1 / 4; }
+    .atlas-static-meta .atlas-static-drag-handle,
+    .atlas-static-timestamp,
+    .atlas-flip-close-chip { transition: opacity 120ms ease-out; }
+    /* Spans the handle and timestamp columns, which fade beneath it while held. */
+    .atlas-flip-close-chip {
+      align-items: center;
+      grid-area: 1 / 2 / 2 / 4;
+      justify-self: end;
+      pointer-events: none;
+      background: var(--flip-close-fill);
+      border-radius: var(--radius);
+      color: var(--flip-close-text);
+      display: inline-flex;
+      font-size: 10px;
+      font-weight: 700;
+      gap: 3px;
+      line-height: 14px;
+      max-width: 100%;
+      opacity: 0;
+      padding: 0 5px;
+    }
+    .atlas-flip-close-chip svg { flex: 0 0 auto; }
+    .atlas-flip-close-stays { --flip-close-fill: var(--accent); --flip-close-text: var(--accent-foreground); }
+    .atlas-flip-close-closes { --flip-close-fill: var(--primary); --flip-close-text: var(--primary-foreground); }
+    [${badgeAttribute}].atlas-flip-close-stays,
+    [${badgeAttribute}].atlas-flip-close-closes {
+      outline: 1.5px solid transparent;
+      outline-offset: -1.5px;
+      transition: outline-color 120ms ease-out;
+    }
+    [${badgeAttribute}][data-flip-close-held] { outline-color: var(--flip-close-fill); }
+    [data-flip-close-held] .atlas-static-meta .atlas-static-drag-handle,
+    [data-flip-close-held] .atlas-static-timestamp { opacity: 0; }
+    [data-flip-close-held] .atlas-flip-close-chip { opacity: 1; }
+
     .atlas-static-asset-kind {
       align-items: center;
       display: inline-flex;
@@ -149,6 +188,10 @@ export function getOverlayStyles() {
     @media (prefers-reduced-motion: reduce) {
       .atlas-static-progress-fill { transition: none !important; }
       .atlas-static-spinner { animation: none !important; }
+      [${badgeAttribute}],
+      .atlas-static-meta .atlas-static-drag-handle,
+      .atlas-static-timestamp,
+      .atlas-flip-close-chip { transition: none !important; }
     }
 
     .atlas-static-spinner {

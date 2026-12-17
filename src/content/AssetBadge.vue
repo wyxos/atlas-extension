@@ -3,21 +3,26 @@ import {
   ImageIcon,
   LoaderCircle,
   GripHorizontal,
+  Pin,
   Settings,
   ShieldAlert,
   ShieldCheck,
   ShieldHalf,
   Video,
   Volume2,
+  X,
 } from "@lucide/vue";
-import { keepTabOpenOption, reactionFromBadgeShortcutEvent } from "./asset-shortcuts.js";
+import { computed } from "vue";
+import { closeTabModes } from "../shared/close-tab-preferences.js";
+import { flipCloseTabOption, reactionFromBadgeShortcutEvent } from "./asset-shortcuts.js";
 import { reactionOptions } from "./reaction-options.js";
 
-defineProps({
+const props = defineProps({
   badge: {
     type: Object,
     required: true,
   },
+  flipCloseHeld: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(["placement-change", "rate", "react", "settings"]);
@@ -47,6 +52,16 @@ const assetTypes = {
 };
 
 const reactions = reactionOptions;
+
+// What Ctrl + Alt will do to this tab: the opposite of the site's close setting.
+const flipCloseHint = computed(() => {
+  const closeTab = props.badge.closeTab;
+  if (closeTab?.available !== true || closeTab.supported === false) return null;
+  return closeTab.mode === closeTabModes.off
+    ? { tone: "closes", label: "Closes tab", icon: X }
+    : { tone: "stays", label: "Stays open", icon: Pin };
+});
+const flipCloseShown = computed(() => props.flipCloseHeld && flipCloseHint.value !== null);
 
 let dragPointerId = null;
 
@@ -115,7 +130,7 @@ function handleBadgeShortcut(event) {
 
   event.preventDefault();
   event.stopPropagation();
-  emit("react", type, keepTabOpenOption(event));
+  emit("react", type, flipCloseTabOption(event));
 }
 </script>
 
@@ -123,6 +138,8 @@ function handleBadgeShortcut(event) {
   <div
     data-atlas-asset-badge="true"
     :data-atlas-asset-source="badge.source"
+    :class="flipCloseHint ? `atlas-flip-close-${flipCloseHint.tone}` : null"
+    :data-flip-close-held="flipCloseShown || undefined"
     :style="badge.style"
     @click="handleBadgeShortcut"
     @contextmenu="handleBadgeShortcut"
@@ -156,7 +173,16 @@ function handleBadgeShortcut(event) {
       <span
         class="atlas-static-timestamp"
         :title="badge.timestampLabel"
+        :aria-hidden="flipCloseShown || undefined"
       >{{ badge.timestampLabel }}</span>
+      <span
+        v-if="flipCloseHint"
+        class="atlas-flip-close-chip"
+        :aria-hidden="!flipCloseShown || undefined"
+      >
+        <component :is="flipCloseHint.icon" :size="11" :stroke-width="2.5" aria-hidden="true" />
+        {{ flipCloseHint.label }}
+      </span>
       <button
         type="button"
         class="atlas-static-icon atlas-static-settings"

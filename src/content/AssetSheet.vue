@@ -9,7 +9,7 @@ import {
 } from "@lucide/vue";
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { assetSourceLabel, listReactionSheetAssets } from "./asset-sheet-model.js";
-import { keepTabOpenOption, reactionFromBadgeShortcutEvent } from "./asset-shortcuts.js";
+import { flipCloseTabOption, reactionFromBadgeShortcutEvent } from "./asset-shortcuts.js";
 import AssetSheetPreview from "./AssetSheetPreview.vue";
 import AssetRequestInfo from "./AssetRequestInfo.vue";
 import { reactionOptions } from "./reaction-options.js";
@@ -99,7 +99,7 @@ function handleCardShortcut(event, asset) {
 
   event.preventDefault();
   event.stopPropagation();
-  emit("react", { id: asset.id, type, ...keepTabOpenOption(event) });
+  emit("react", { id: asset.id, type, ...flipCloseTabOption(event) });
 }
 
 function keepFocusInSheet(event) {

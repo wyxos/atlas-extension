@@ -4,6 +4,7 @@ import test from 'node:test';
 import { closeTabModes } from '../src/shared/close-tab-preferences.js';
 import {
   armCloseTabForReaction,
+  flippedCloseTabMode,
   queuedAssetUrlsFromReactionPayload,
 } from '../src/content/close-tab-reactions.js';
 
@@ -170,7 +171,7 @@ test('does not close the tab when another reaction arrives during close preferen
   assert.equal(result, null);
 });
 
-test('keeps the tab open when the reaction asks to, whatever the site mode', async () => {
+test('a flipped reaction keeps the tab open on a site that closes it', async () => {
   const intents = [];
 
   for (const reactionType of ['love', 'blacklist']) {
@@ -178,7 +179,7 @@ test('keeps the tab open when the reaction asks to, whatever the site mode', asy
       asset_url: 'https://cdn.example.test/image.jpg',
       download: { requested: true },
     }, {
-      keepTabOpen: true,
+      flipCloseTab: true,
       async loadModeForSiteDomain() {
         return closeTabModes.afterQueue;
       },
@@ -195,4 +196,53 @@ test('keeps the tab open when the reaction asks to, whatever the site mode', asy
   }
 
   assert.deepEqual(intents, []);
+});
+
+test('a flipped reaction closes the tab after queueing on a site set to Off', async () => {
+  const intents = [];
+  const result = await armCloseTabForReaction({
+    asset_url: 'https://cdn.example.test/image.jpg',
+    download: { requested: true },
+  }, {
+    flipCloseTab: true,
+    async loadModeForSiteDomain() {
+      return closeTabModes.off;
+    },
+    locationContext: { href: 'https://www.example.test/post/1' },
+    reactionType: 'love',
+    sendIntent(intent) {
+      intents.push(intent);
+      return { closed: true };
+    },
+  });
+
+  assert.deepEqual(intents, [{
+    assetUrls: ['https://cdn.example.test/image.jpg'],
+    mode: closeTabModes.afterQueue,
+    siteDomain: 'example.test',
+  }]);
+  assert.equal(result.closeResult.closed, true);
+});
+
+test('a flipped reaction still closes nothing when no download queued on a site set to Off', async () => {
+  const result = await armCloseTabForReaction({
+    asset_url: 'https://cdn.example.test/image.jpg',
+    download: { requested: false },
+  }, {
+    flipCloseTab: true,
+    async loadModeForSiteDomain() {
+      return closeTabModes.off;
+    },
+    locationContext: { href: 'https://www.example.test/post/1' },
+    reactionType: 'love',
+    sendIntent() { assert.fail('Nothing was queued'); },
+  });
+
+  assert.equal(result, null);
+});
+
+test('flipping turns every closing mode off and Off into after queue', () => {
+  assert.equal(flippedCloseTabMode(closeTabModes.off), closeTabModes.afterQueue);
+  assert.equal(flippedCloseTabMode(closeTabModes.afterQueue), closeTabModes.off);
+  assert.equal(flippedCloseTabMode(closeTabModes.onComplete), closeTabModes.off);
 });

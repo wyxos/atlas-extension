@@ -2,12 +2,24 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { e2eSettings, launchAtlas } from './harness/atlas.mjs';
 
-test('Alt + Ctrl reacts without closing the tab, while Alt still closes it', { timeout: 90_000 }, async (t) => {
+test('Alt + Ctrl flips the close tab setting and the widgets say what it will do', { timeout: 90_000 }, async (t) => {
   const settings = e2eSettings();
   if (settings.desktopUrl) return t.skip('This fixture asserts tab closing against the isolated Desktop mock.');
   const atlas = await launchAtlas({ name: 'close-tab-shortcut', settings });
   t.after(() => atlas.close());
   await atlas.pair();
+
+  // Off: holding Ctrl + Alt says the tab closes, and the flipped reaction closes it.
+  const flipped = await openFixture(atlas, '/media/poster.png');
+  const flippedChip = await holdFlipKeys(flipped);
+  assert.equal((await flippedChip.textContent()).trim(), 'Closes tab');
+  if (settings.artifactDir) await flipped.screenshot({ path: `${settings.artifactDir}/close-tab-shortcut-closes-hint.png` });
+  await releaseFlipKeys(flipped, flippedChip);
+  const flippedReaction = atlas.desktop.nextReaction();
+  const flippedClosing = flipped.waitForEvent('close');
+  await flipped.locator('img').click({ modifiers: ['Alt', 'Control'] });
+  assert.equal((await flippedReaction).body.type, 'love');
+  await flippedClosing;
 
   const kept = await openFixture(atlas, '/media/test-pattern.png');
   const badge = kept.locator('[data-atlas-asset-badge="true"]');
@@ -18,6 +30,11 @@ test('Alt + Ctrl reacts without closing the tab, while Alt still closes it', { t
   await closeTab.locator('input[value="after_queue"]:checked:not([aria-disabled])').waitFor();
   await dialog.getByRole('button', { name: 'Close widget options' }).click();
   await dialog.waitFor({ state: 'hidden' });
+
+  const keptChip = await holdFlipKeys(kept);
+  assert.equal((await keptChip.textContent()).trim(), 'Stays open');
+  if (settings.artifactDir) await kept.screenshot({ path: `${settings.artifactDir}/close-tab-shortcut-stays-hint.png` });
+  await releaseFlipKeys(kept, keptChip);
 
   const keptReaction = atlas.desktop.nextReaction();
   await kept.locator('img').click({ modifiers: ['Alt', 'Control'] });
@@ -34,6 +51,23 @@ test('Alt + Ctrl reacts without closing the tab, while Alt still closes it', { t
   assert.equal(kept.isClosed(), false);
   if (settings.artifactDir) await kept.screenshot({ path: `${settings.artifactDir}/close-tab-shortcut-kept.png` });
 });
+
+async function holdFlipKeys(page) {
+  await page.locator('img').hover();
+  await page.keyboard.down('Control');
+  await page.keyboard.down('Alt');
+  await page.locator('[data-atlas-asset-badge="true"][data-flip-close-held]').waitFor();
+  const chip = page.locator('[data-atlas-asset-badge="true"] .atlas-flip-close-chip');
+  await page.waitForFunction(element => globalThis.getComputedStyle(element).opacity === '1', await chip.elementHandle());
+  return chip;
+}
+
+async function releaseFlipKeys(page, chip) {
+  await page.keyboard.up('Alt');
+  await page.keyboard.up('Control');
+  await page.locator('[data-atlas-asset-badge="true"][data-flip-close-held]').waitFor({ state: 'detached' });
+  await page.waitForFunction(element => globalThis.getComputedStyle(element).opacity === '0', await chip.elementHandle());
+}
 
 // Each tab reacts to its own image so both reactions queue a download.
 async function openFixture(atlas, image) {
