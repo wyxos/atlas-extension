@@ -144,7 +144,12 @@ Desktop before rerunning the updater.
    `.atlas-previous` backup. Click **Reload** in each profile to activate the new
    files. Run `scripts/update-unpacked-extension.ps1 -Configuration <file>` to
    refresh on another PC or retry independently of publication. Append `-WhatIf`
-   to see which folders would change.
+   to see which folders would change. The catalog publishes only Stable, so the
+   optional `devExtensionPaths` array lists folders that receive a local dev-channel
+   build of the checkout instead, for agent testing against Desktop Dev. The refresh
+   skips them while the checkout has uncommitted tracked changes, builds beside each
+   folder and keeps the same `.atlas-previous` backup. Run
+   `node scripts/refresh-dev-unpacked-extension.mjs` to refresh them on their own.
    Normal package download caches and updater state remain available for future runs.
 
 Commit desired source updates to local main before rebuilding, or use the commit
