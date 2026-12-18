@@ -443,7 +443,7 @@ bindPageExclusionLifecycle({ setHiddenWidgetTypes, start: createPageContentSessi
       updateReferrerBadges: referrerBadges.updateByDownloadEvent,
     }),
     handleResyncRequired,
-    mergeOpenReferrerCounts,
+    mergeOpenReferrerCounts: statusChecks.applyPushedOpenCounts,
     referrerBadges,
     referrerOpenGuard,
     scanAssets,

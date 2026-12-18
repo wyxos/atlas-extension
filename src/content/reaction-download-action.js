@@ -1,3 +1,10 @@
+import { isCompletedDownload } from '../shared/completed-download.js';
+
+export function shouldSkipDownload(state) {
+  // One completed item says nothing about the rest of a gallery.
+  return !state.batch?.checked && isCompletedDownload(state.download);
+}
+
 export async function resolveDownloadActionForReaction({
   asset,
   confirmReactionUpdate,
@@ -7,8 +14,11 @@ export async function resolveDownloadActionForReaction({
   const currentReaction = resolveCurrentReaction(currentState);
 
   // Save never changes the reaction, so there is no reaction update to confirm.
-  if (currentReaction === null || event.type === 'blacklist' || event.type === 'save') {
+  if (event.type === 'blacklist' || event.type === 'save') {
     return undefined;
+  }
+  if (currentReaction === null) {
+    return shouldSkipDownload(currentState) ? 'skip' : undefined;
   }
 
   const choice = await confirmReactionUpdate({

@@ -1,3 +1,4 @@
+import { isCompletedDownload as isCompletedState } from '../shared/completed-download.js';
 import { closeTabModes, normalizeCloseTabMode } from '../shared/close-tab-preferences.js';
 
 const videoControlOffset = 48;
@@ -323,15 +324,6 @@ function resolveProgressTone(download) {
   return 'active';
 }
 
-function isCompletedState(download) {
-  if (download === null) {
-    return false;
-  }
-
-  return download.status === 'completed'
-    || (download.status === null && download.downloaded_at !== null);
-}
-
 function isDownloadedState(download) {
   return isCompletedState(download) && download?.downloaded_at !== null;
 }
@@ -361,7 +353,7 @@ function isReactionType(value) {
 }
 
 function normalizeReferrerStatus(value) {
-  return ['current-page', 'opened-elsewhere'].includes(value) ? value : null;
+  return ['current-page', 'opened-elsewhere', 'downloaded'].includes(value) ? value : null;
 }
 
 function normalizePositiveInteger(value) {

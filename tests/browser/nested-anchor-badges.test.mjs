@@ -155,6 +155,56 @@ for (const width of [1280, 460]) {
   });
 }
 
+test('a downloaded link changes to Like without queuing or dropping below 100%', { timeout: 60_000 }, async t => {
+  fixture.seedSaved();
+  const context = await chromium.launchPersistentContext('', { channel: 'chromium', headless: true,
+    viewport: { width: 1280, height: 850 }, args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`] });
+  t.after(() => { fixture.release(); return context.close(); });
+  const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${new URL(worker.url()).hostname}/options.html`);
+  const connected = fixture.connected();
+  assert.equal((await options.evaluate(() => globalThis.chrome.runtime.sendMessage({ type: 'atlas-extension.desktop.pair' }))).ok, true);
+  await connected;
+  const links = await context.newPage();
+  await links.goto(`${fixture.origin}/pages/a`);
+  await assertBadge(links, 3, 'Downloaded', 100);
+  const capture = async (locator, name) => {
+    if (!process.env.ATLAS_BROWSER_ARTIFACT_DIR) return;
+    await fs.mkdir(process.env.ATLAS_BROWSER_ARTIFACT_DIR, { recursive: true });
+    await locator.screenshot({ path: path.join(process.env.ATLAS_BROWSER_ARTIFACT_DIR, name + '.png') });
+  };
+  await capture(links.locator('#link-3'), 'downloaded-anchor');
+  const opened = links.waitForEvent('popup');
+  await links.locator('#link-3').click();
+  const page = await opened;
+  const widget = page.locator('[data-atlas-asset-badge="true"]');
+  const progress = widget.locator('.atlas-static-progress-text');
+  await widget.getByText('completed · 100%', { exact: true }).waitFor();
+  await widget.evaluate(element => {
+    globalThis.progressDrops = [];
+    new MutationObserver(() => {
+      const label = element.querySelector('.atlas-static-progress-text')?.textContent;
+      if (!label?.includes('100%')) globalThis.progressDrops.push(label);
+    }).observe(element, { subtree: true, childList: true, characterData: true });
+  });
+  const before = fixture.reactions.length;
+  const reacted = fixture.nextReaction();
+  await widget.getByRole('button', { name: 'Like', exact: true }).click();
+  const [body] = await reacted;
+  assert.equal(body.download_action, 'skip');
+  assert.equal(body.type, 'like');
+  assert.equal((await progress.textContent()).trim(), 'completed · 100%');
+  fixture.release();
+  await widget.locator('button[data-reaction="like"][aria-pressed="true"]:not([disabled])').waitFor();
+  await assertBadge(links, 3, 'Like', 100);
+  assert.equal((await progress.textContent()).trim(), 'completed · 100%');
+  assert.equal(fixture.reactions.length, before + 1);
+  assert.deepEqual(await page.evaluate(() => globalThis.progressDrops), []);
+  await capture(widget, 'downloaded-widget');
+  await capture(links.locator('#link-3'), 'reacted-anchor');
+});
+
 const cases = [
   { reaction: 'love', button: 'Favorite', label: 'Favorite', width: 1280 },
   { reaction: 'like', button: 'Like', label: 'Like', width: 1280 },

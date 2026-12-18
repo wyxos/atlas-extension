@@ -95,6 +95,7 @@ const desktopRuntime = createDesktopRuntime({
   onResyncRequired: relayDesktopResyncRequired,
 });
 const handleAtlasApiMessage = createPageDesktopApi({
+  onCompletedReaction: queueDownloadRelay,
   desktopRuntime, pageExclusions, postPreparedReactionBatch, requestSessionCapture,
 });
 async function recordReactionFailure(failure) {
@@ -287,6 +288,9 @@ function relayDownloadEvent(payload) {
   const acceptedPayload = downloadEvents.accept(payload);
   if (acceptedPayload === null) return;
   closeTabIntents.handleDownloadEvent(acceptedPayload);
+  queueDownloadRelay(acceptedPayload);
+}
+function queueDownloadRelay(acceptedPayload) {
   if (!downloadRelays.submit(acceptedPayload)) {
     for (const tabId of contentInterests.matchingTabIds(acceptedPayload)) contentInterests.markNeedsResync(tabId);
   }

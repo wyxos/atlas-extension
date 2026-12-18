@@ -1,3 +1,5 @@
+import { isCompletedDownload } from '../shared/completed-download.js';
+import { resolveStateFileId } from './state-file-id.js';
 import { createGalleryReactionOperation } from './gallery-reaction-operation.js';
 import { captureProviderIdentity } from './provider-identities.js';
 import {
@@ -51,6 +53,9 @@ export async function postAssetOrBatchReaction({
   return postAssetReactionViaBackground({
     asset: { ...asset, providerIdentity: captureProviderIdentity({ documentContext, pageUrl: locationContext.href }) ?? undefined },
     contentRating: currentState.draftRating,
+    ...(downloadAction === 'skip' && isCompletedDownload(currentState.download) ? {
+      completedFile: { id: resolveStateFileId(currentState), downloadedAt: currentState.download.downloaded_at },
+    } : {}),
     downloadAction,
     reactionType: event.type,
     ...(previewOnly === true ? { previewOnly: true } : {}),

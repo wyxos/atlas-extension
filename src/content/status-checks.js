@@ -27,6 +27,10 @@ export function createStatusCheckQueue({
   const pendingOpenReferrerUrls = new Set();
   const requestedOpenReferrerUrls = new Set();
   const pendingReferrerUrls = new Set();
+  // An older scan must not replace a pushed reaction, download or tab change.
+  const assetReads = new Map();
+  const referrerReads = new Map();
+  const countReads = new Map();
   let scheduledStatusCheck = null;
   let generation = 0;
 
@@ -93,6 +97,7 @@ export function createStatusCheckQueue({
   }
 
   function markAssetSourceChecked(source, state = null) {
+    assetReads.delete(source);
     checkedAssetSources.add(source);
     const current = cachedAssetStates.get(source);
     const next = current && state ? mergeAssetState(current, state) : state;
@@ -101,17 +106,22 @@ export function createStatusCheckQueue({
   }
 
   function markReferrerUrlChecked(referrerUrl, state = null) {
+    referrerReads.delete(referrerUrl);
     checkedReferrerUrls.add(referrerUrl);
     cachedReferrerStates.set(referrerUrl, state);
   }
 
   function forgetAssetSource(source) {
+    assetReads.delete(source);
     checkedAssetSources.delete(source);
     cachedAssetStates.delete(source);
   }
 
   function reset() {
     generation += 1;
+    assetReads.clear();
+    referrerReads.clear();
+    countReads.clear();
     checkedAssetSources.clear();
     cachedAssetStates.clear();
     cachedReferrerStates.clear();
@@ -178,6 +188,12 @@ export function createStatusCheckQueue({
     const shouldFetchStatus = assetUrls.length > 0 || referrerUrls.length > 0 || matchItems.length > 0;
     const requestedAssetUrls = [...new Set(assetUrls.flatMap(url => [url, assetFallbackSources.get(url)].filter(Boolean)))];
     const statusRequests = buildStatusRequests({ assetUrls: requestedAssetUrls, matchItems, referrerUrls });
+    const token = Symbol();
+    const matchReads = item => item.targetType === 'referrer' ? referrerReads : assetReads;
+    for (const key of assetUrls) assetReads.set(key, token);
+    for (const key of referrerUrls) referrerReads.set(key, token);
+    for (const item of matchItems) matchReads(item).set(item.targetKey, token);
+    for (const key of openReferrerUrls) countReads.set(key, token);
     const [statusResult, openCountResult] = await Promise.allSettled([
       shouldFetchStatus
         ? fetchStatusBatches(statusRequests)
@@ -187,10 +203,19 @@ export function createStatusCheckQueue({
 
     if (requestGeneration !== generation) return;
 
+    const activeAssets = assetUrls.filter(key => assetReads.get(key) === token);
+    const activeReferrers = referrerUrls.filter(key => referrerReads.get(key) === token);
+    const activeMatches = matchItems.filter(item => matchReads(item).get(item.targetKey) === token);
+    const activeCounts = openReferrerUrls.filter(key => countReads.get(key) === token);
+    for (const key of activeAssets) assetReads.delete(key);
+    for (const key of activeReferrers) referrerReads.delete(key);
+    for (const item of activeMatches) matchReads(item).delete(item.targetKey);
+    for (const key of activeCounts) countReads.delete(key);
+
     if (openCountResult.status === 'fulfilled') {
-      applyOpenCounts(openReferrerUrls, openCountResult.value.counts ?? {});
+      applyOpenCounts(activeCounts, openCountResult.value.counts ?? {});
     } else {
-      for (const referrerUrl of openReferrerUrls) requestedOpenReferrerUrls.delete(referrerUrl);
+      for (const referrerUrl of activeCounts) requestedOpenReferrerUrls.delete(referrerUrl);
       reportFailure('Could not check open tabs. Duplicate-tab information may be out of date.');
     }
 
@@ -203,10 +228,10 @@ export function createStatusCheckQueue({
     }
 
     applyStatusPayload({
-      assetUrls,
-      matchItems,
+      assetUrls: activeAssets,
+      matchItems: activeMatches,
       payload: statusResult.value,
-      referrerUrls,
+      referrerUrls: activeReferrers,
     });
   }
 
@@ -288,6 +313,10 @@ export function createStatusCheckQueue({
   }
 
   return {
+    applyPushedOpenCounts(urls, counts) {
+      for (const url of urls) countReads.delete(url);
+      applyOpenCounts(urls, counts);
+    },
     forgetAssetSource,
     markAssetSourceChecked,
     markReferrerUrlChecked,

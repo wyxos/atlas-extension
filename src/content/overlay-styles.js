@@ -304,6 +304,11 @@ export function getOverlayStyles() {
       padding: 2px;
     }
 
+    .atlas-referrer-reaction-downloaded {
+      background: var(--secondary);
+      color: var(--content-safe);
+    }
+
     .atlas-referrer-reaction-current-page {
       background: var(--secondary);
       color: var(--secondary-foreground);

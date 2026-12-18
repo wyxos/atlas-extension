@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { preserveCompletedDownload } from '../src/background/page-desktop-api.js';
 
 import {
   resolveCurrentReaction,
@@ -93,4 +94,38 @@ test('blacklist reactions skip the re-reaction dialog for existing states', asyn
     },
   }), undefined);
   assert.deepEqual(requests, []);
+});
+
+test('first reaction skips only a completed individual download', async () => {
+  const request = {
+    asset: { source: 'https://example.test/file.jpg' },
+    event: { type: 'like' },
+    confirmReactionUpdate: () => assert.fail('a first reaction should not prompt'),
+  };
+  const downloaded = { downloaded_at: '2026-07-07T08:00:00Z' };
+  for (const download of [downloaded, { status: 'completed' }]) {
+    assert.equal(await resolveDownloadActionForReaction({ ...request, currentState: { download } }), 'skip');
+    assert.equal(await resolveDownloadActionForReaction({ ...request, currentState: { download, batch: { checked: true } } }), undefined);
+    for (const type of ['save', 'blacklist']) {
+      assert.equal(await resolveDownloadActionForReaction({ ...request, currentState: { download }, event: { type } }), undefined);
+    }
+  }
+  for (const status of ['queued', 'downloading', 'failed', 'canceled']) {
+    assert.equal(await resolveDownloadActionForReaction({
+      ...request, currentState: { download: { ...downloaded, status } },
+    }), undefined);
+  }
+});
+
+test('only restores a matching completed file when Desktop omits transfer details', () => {
+  const previous = { id: 42, downloadedAt: '2026-07-07T08:00:00Z' };
+  const result = { file: { id: 42 }, download: { requested: false, file_id: 42, status: null } };
+  assert.deepEqual(preserveCompletedDownload(previous, result).download, {
+    ...result.download, downloaded_at: previous.downloadedAt, status: 'completed', progress_percent: 100,
+  });
+  assert.equal(preserveCompletedDownload({ ...previous, id: 43 }, result), result);
+  for (const change of [{ file_id: 43 }, { requested: true }, { status: 'queued' }, { status: 'failed' }, { status: 'completed' }]) {
+    const updated = { ...result, download: { ...result.download, ...change } };
+    assert.equal(preserveCompletedDownload(previous, updated), updated);
+  }
 });

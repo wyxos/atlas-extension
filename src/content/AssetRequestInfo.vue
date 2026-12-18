@@ -1,6 +1,7 @@
 <script setup>
 import { Info } from '@lucide/vue';
 import { onBeforeUnmount, ref, watch } from 'vue';
+import { shouldSkipDownload } from './reaction-download-action.js';
 import { reactionOptions } from './reaction-options.js';
 
 const props = defineProps({
@@ -10,7 +11,8 @@ const props = defineProps({
 });
 const open = ref(false);
 const reaction = ref('love');
-const downloadAction = ref(props.asset.activeReaction ? 'skip' : 'queue');
+const defaultAction = () => props.asset.activeReaction || shouldSkipDownload(props.asset) ? 'skip' : 'queue';
+const downloadAction = ref(defaultAction());
 const useBrowserDownload = ref(false);
 const payload = ref('');
 const error = ref('');
@@ -58,9 +60,7 @@ watch([reaction, downloadAction, useBrowserDownload,
   () => props.asset.source, () => props.asset.batch?.checked], () => {
   if (!preparationCancelled.value) void refresh();
 });
-watch(() => props.asset.activeReaction, (activeReaction) => {
-  downloadAction.value = activeReaction ? 'skip' : 'queue';
-});
+watch(defaultAction, action => { downloadAction.value = action });
 onBeforeUnmount(() => cancelPreparation(false));
 </script>
 

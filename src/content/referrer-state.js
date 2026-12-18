@@ -1,3 +1,4 @@
+import { isCompletedDownload } from '../shared/completed-download.js';
 import { normalizeComparableUrl } from '../shared/comparable-url.js';
 
 const reactionTypes = new Set(['blacklist', 'funny', 'like', 'love']);
@@ -28,6 +29,10 @@ export function resolveReferrerBadgeState({
 }) {
   if (hasAtlasReferrerState(atlasState)) {
     return atlasState;
+  }
+  // A saved link is informative, but should not trigger a reacted-link warning.
+  if (isCompletedDownload(atlasState?.download)) {
+    return { ...atlasState, referrerStatus: 'downloaded' };
   }
 
   const comparableReferrerUrl = normalizeComparableReferrerUrl(referrerUrl);

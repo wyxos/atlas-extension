@@ -73,12 +73,20 @@ export async function nestedLinksFixture(runtimeId) {
       } else if (url.pathname === '/v1/events/tickets') {
         json({ websocket_url: `${origin.replace('http:', 'ws:')}/v1/events?ticket=fixture` });
       } else if (url.pathname === '/v1/assets/status') {
-        // Keep referrer and match results empty: linked pages must update from
-        // pushed events. The direct file page can reconcile its own file status.
+        // Only seeded downloads have initial link status. Other fixtures rely on pushed events.
         const assets = current && body.asset_urls?.includes(current.assetUrl)
           ? { [current.assetUrl]: { file: current.file, reaction: current.reaction, download: current.download } }
           : {};
-        json({ assets, referrers: {}, matches: {} });
+        const referrers = {};
+        const matches = {};
+        if (current?.saved) {
+          const state = { file: current.file, reaction: current.reaction, download: current.download };
+          if (body.referrer_urls?.includes(current.referrerUrl)) referrers[current.referrerUrl] = state;
+          for (const item of body.match_items ?? []) {
+            if ([current.referrerUrl, current.assetUrl].includes(item.match_url)) matches[item.lookup_id] = state;
+          }
+        }
+        json({ assets, referrers, matches });
         events.emit('status', body);
       } else if (url.pathname === '/v1/files/103/open') {
         json({ opened: true });
@@ -89,6 +97,15 @@ export async function nestedLinksFixture(runtimeId) {
         events.emit('failure', body);
       } else if (url.pathname === '/v1/reactions') {
         reactions.push(body);
+        if (current?.saved && body.download_action === 'skip') {
+          current.reaction = { type: body.type };
+          events.emit('reaction', body);
+          await once(events, 'release');
+          // Older Desktop versions return no transfer details on a skip.
+          json({ asset_url: current.assetUrl, file: current.file, reaction: current.reaction,
+            download: { file_id: 103, requested: false, status: null, progress_percent: null, downloaded_at: null } });
+          return;
+        }
         current = { assetUrl: body.asset_url, referrerUrl: body.referrer_url,
           file: { id: 103, url: body.asset_url, referrer_url: body.referrer_url,
             preview_url: body.asset_url }, reaction: { type: body.type },
@@ -119,6 +136,14 @@ export async function nestedLinksFixture(runtimeId) {
   return {
     origin, port: server.address().port, reactions, failures, unexpected,
     resetFile: () => { current = null; },
+    seedSaved() {
+      const assetUrl = origin + '/media/full-3.svg';
+      const referrerUrl = origin + '/pages/3';
+      current = { saved: true, assetUrl, referrerUrl, file: { id: 103, url: assetUrl, referrer_url: referrerUrl },
+        reaction: null, download: { file_id: 103, status: 'completed', progress_percent: 100,
+          downloaded_at: '2026-10-30T12:00:00Z' } };
+    },
+    release: () => events.emit('release'),
     connected: () => sockets.size ? Promise.resolve() : once(events, 'connected'),
     nextReaction: () => once(events, 'reaction'),
     nextFailure: () => once(events, 'failure'),

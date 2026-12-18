@@ -1,5 +1,6 @@
 <script setup>
 import {
+  Download,
   ExternalLink,
   Focus,
   X,
@@ -18,6 +19,10 @@ defineEmits(['dismiss']);
 const iconSize = 30;
 
 const pageStatuses = {
+  downloaded: {
+    icon: Download,
+    label: "Downloaded",
+  },
   'current-page': {
     icon: Focus,
     label: "Current page",

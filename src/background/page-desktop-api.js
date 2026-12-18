@@ -1,3 +1,4 @@
+import { isCompletedDownload } from '../shared/completed-download.js';
 import { deleteAtlasFile, fetchAssetStatuses, postAssetReaction, reactionPreviewTransport } from './desktop-api.js';
 import { collectReactionRuntimeContext } from './reaction-runtime-context.js';
 import { withReactionNetworkSource } from './reaction-network-source.js';
@@ -13,7 +14,7 @@ export function isAtlasApiMessage(message) {
   ].includes(message?.type);
 }
 
-export function createPageDesktopApi({ desktopRuntime, pageExclusions, postPreparedReactionBatch, requestSessionCapture }) {
+export function createPageDesktopApi({ onCompletedReaction, desktopRuntime, pageExclusions, postPreparedReactionBatch, requestSessionCapture }) {
   return async (message, sender) => {
     const tabId = sender?.tab?.id;
     const frameId = sender?.frameId ?? 0;
@@ -63,7 +64,7 @@ export function createPageDesktopApi({ desktopRuntime, pageExclusions, postPrepa
       return transport.rateFile(credentials, message.fileId, message.contentRating);
     }
     if (message.type === 'atlas-extension.asset-reaction-batch') {
-      return postPreparedReactionBatch({
+      const batch = await postPreparedReactionBatch({
         credentials,
         downloadAction: message.downloadAction,
         ...(message.idempotencyKey === undefined ? {} : { idempotencyKey: message.idempotencyKey }),
@@ -78,9 +79,13 @@ export function createPageDesktopApi({ desktopRuntime, pageExclusions, postPrepa
         }),
         transport,
       });
+      if (!preview) {
+        for (const item of batch.items ?? []) relayCompletedReaction(item, onCompletedReaction);
+      }
+      return batch;
     }
     message = withReactionNetworkSource(message, requestSessionCapture, { tabId, frameId, documentId });
-    return postAssetReaction({
+    const result = await postAssetReaction({
       preferences: await loadAssetSourcePreferences(),
       asset: message.asset,
       contentRating: message.contentRating,
@@ -93,5 +98,29 @@ export function createPageDesktopApi({ desktopRuntime, pageExclusions, postPrepa
       source: message.source,
       transport,
     });
+    if (preview || !result?.reaction) return result;
+    const saved = message.downloadAction === 'skip'
+      ? preserveCompletedDownload(message.completedFile, result) : result;
+    relayCompletedReaction(saved, onCompletedReaction, message.referrerUrl);
+    return saved;
   };
+}
+
+// Reaction-only saves have no transfer event to refresh referring tabs.
+function relayCompletedReaction(item, relay, referrerUrl) {
+  if (!item?.reaction || item.download?.requested !== false || !isCompletedDownload(item.download)) return;
+  relay?.({
+    assetUrl: item.asset_url, referrerUrl: item.file?.referrer_url ?? referrerUrl,
+    file: item.file, reaction: item.reaction, download: item.download,
+  });
+}
+
+// Older Desktop versions return an empty transfer for an update-only save.
+export function preserveCompletedDownload(previous, result) {
+  const download = result.download;
+  if (!Number.isSafeInteger(previous?.id) || previous.id <= 0 || previous.id !== result.file?.id
+      || (download?.file_id != null && previous.id !== download.file_id)
+      || download?.requested || download?.status || download?.downloaded_at) return result;
+  return { ...result, download: { ...download, requested: false, file_id: previous.id,
+    downloaded_at: previous.downloadedAt ?? null, status: 'completed', progress_percent: 100 } };
 }

@@ -62,6 +62,7 @@ export function armDownloadCloseIntentViaBackground({
 
 export function postAssetReactionViaBackground({
   asset,
+  completedFile,
   contentRating,
   previewOnly,
   downloadAction,
@@ -74,6 +75,7 @@ export function postAssetReactionViaBackground({
 }) {
   return sendBackgroundRequest({
     asset,
+    ...(completedFile ? { completedFile } : {}),
     ...(contentRating ? { contentRating } : {}),
     downloadAction,
     reactionType,
