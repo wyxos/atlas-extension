@@ -42,6 +42,32 @@ test('Dev hosts are exempt only while running the managed debug app', { skip: pr
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 
+test('an opaque service shell needs matching task, action and children', { skip: process.platform !== 'win32' }, () => {
+  const result = spawnSync('pwsh.exe', ['-NoProfile', '-Command', `
+    $ErrorActionPreference = 'Stop'
+    . ./scripts/update-processes.ps1
+    $shell = [pscustomobject]@{ Name='pwsh.exe'; ProcessId=23; SessionId=0 }
+    $child = [pscustomobject]@{ Name='ollama.exe'; ParentProcessId=23; SessionId=0 }
+    $instance = [pscustomobject]@{ EnginePID=23; CurrentAction='C:\\PowerShell\\pwsh.exe'; Path='\\Service' }
+    $action = [pscustomobject]@{ Path=$instance.CurrentAction; Arguments='-File C:\\Service\\Run-Ollama.ps1' }
+    $scheduler = [pscustomobject]@{}
+    $scheduler | Add-Member ScriptMethod Connect {}
+    $scheduler | Add-Member ScriptMethod GetRunningTasks { $instance }
+    $scheduler | Add-Member ScriptMethod GetFolder { $this }
+    $scheduler | Add-Member ScriptMethod GetTask { @{ Definition=@{ Actions=@($action) } } }
+    function New-Object { return $scheduler }
+    if (-not (Test-ScheduledOllamaHost $shell @($child))) { throw 'Expected verified host' }
+    $extra = [pscustomobject]@{ Name='helper.exe'; ParentProcessId=23; SessionId=0 }
+    if (Test-ScheduledOllamaHost $shell @($child,$extra)) { throw 'Unexpected child' }
+    $instance.EnginePID = 24
+    if (Test-ScheduledOllamaHost $shell @($child)) { throw 'Wrong PID' }
+    $instance.EnginePID = 23
+    $action.Arguments = '-File C:\\Build.ps1'
+    if (Test-ScheduledOllamaHost $shell @($child)) { throw 'Wrong action' }
+  `], { windowsHide: true, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
 test('only a confirmed idle choice can release the real owner and allow retry',
   { skip: process.platform !== 'win32', timeout: 60000 }, async t => {
     const root = fixture(t);

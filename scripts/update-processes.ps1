@@ -36,6 +36,27 @@ function Get-AtlasDevHosts($processes) {
     }
 }
 
+function Test-ScheduledOllamaHost($shell, $processes) {
+    # Task Scheduler exposes the engine PID even when the service account's
+    # command line is private. An unrelated opaque shell must still block.
+    if ($shell.Name -ne 'pwsh.exe' -or $shell.SessionId -ne 0 -or $shell.CommandLine) { return $false }
+    $children = @($processes | Where-Object ParentProcessId -eq $shell.ProcessId)
+    if ($children.Name -notcontains 'ollama.exe' -or
+        ($children | Where-Object { $_.Name -notin 'ollama.exe','conhost.exe' -or $_.SessionId -ne 0 })) { return $false }
+    try {
+        $scheduler = New-Object -ComObject Schedule.Service -ErrorAction Stop
+        $scheduler.Connect()
+        foreach ($instance in $scheduler.GetRunningTasks(1)) {
+            if ($instance.EnginePID -ne $shell.ProcessId -or $instance.CurrentAction -notmatch '\\pwsh\.exe$') { continue }
+            $task = $scheduler.GetFolder('\').GetTask($instance.Path)
+            $actions = @($task.Definition.Actions)
+            return ($actions.Count -eq 1 -and $actions[0].Path -eq $instance.CurrentAction -and
+                $actions[0].Arguments -match '(?i)(?:^|\s)-File\s+"?[^"]*ollama\.ps1"?$')
+        }
+    } catch { return $false }
+    return $false
+}
+
 function Assert-RecoverySafe($processes, $ownerId, $waitingOwner) {
     $buildRoot = [regex]::Escape((Join-Path $env:LOCALAPPDATA 'AtlasBuild'))
     # An updater child can outlive its parent, and generic helpers need not mention
@@ -93,6 +114,7 @@ function Assert-RecoverySafe($processes, $ownerId, $waitingOwner) {
         if ($waitingOwner -and $_.ProcessId -eq $ownerId) { return $false }
         if ($atlasProcesses.Contains([int]$_.ProcessId)) { return $true }
         if ($_.ProcessId -in $devHosts) { return $false }
+        if ($_.Name -eq 'pwsh.exe' -and (Test-ScheduledOllamaHost $_ $processes)) { return $false }
         if ($_.ProcessId -eq $installerServiceId) { return $false }
         if ($_.Name -eq 'git.exe' -and $_.CommandLine -match $gitRead -and
             $_.CommandLine -notmatch '(?:^|[\s"])--output(?:=|[\s"]|$)') { return $false }
