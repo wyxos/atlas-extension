@@ -28,6 +28,8 @@ test('Dev hosts are exempt only while running the managed debug app', { skip: pr
     $ErrorActionPreference = 'Stop'
     . ./scripts/update-processes.ps1
     $desktop = [IO.Path]::GetFullPath((Join-Path $PWD '../atlas-desktop'))
+    # The checkout itself may be under the real AtlasBuild/workspaces directory.
+    $env:LOCALAPPDATA = Join-Path $PWD 'mock-local-app-data'
     $launcher = [pscustomobject]@{ Name='node.exe'; ProcessId=1; CreationDate=1
       CommandLine="node $desktop/node_modules/@tauri-apps/cli/tauri.js dev --config test".Replace('/', '\\') }
     $cargo = [pscustomobject]@{ Name='cargo.exe'; ProcessId=2; ParentProcessId=1; CreationDate=2
@@ -35,6 +37,15 @@ test('Dev hosts are exempt only while running the managed debug app', { skip: pr
     $app = [pscustomobject]@{ Name='atlas-desktop.exe'; ProcessId=3; ParentProcessId=2; CreationDate=3
       ExecutablePath="$desktop/.cache/atlas-build/resources/$(New-Guid)/debug/atlas-desktop.exe".Replace('/', '\\') }
     Assert-RecoverySafe @($launcher,$cargo,$app) 456 $false
+    $updater = [pscustomobject]@{ Name='node.exe'; ProcessId=4
+      CommandLine="node $(Join-Path $env:LOCALAPPDATA 'AtlasBuild/workspaces/test/update.js')" }
+    $launcher | Add-Member NoteProperty ParentProcessId 4
+    try {
+      Assert-RecoverySafe @($updater,$launcher,$cargo,$app) 456 $false
+      throw 'Updater descendants must block recovery'
+    } catch {
+      if ($_.Exception.Message -notlike '*PID 2 cargo.exe (Atlas update)*') { throw }
+    }
     if (Get-AtlasDevHosts @($launcher,$cargo)) { throw 'No running app' }
     $cargo.CommandLine = 'cargo build'
     if (Get-AtlasDevHosts @($launcher,$cargo,$app)) { throw 'Active build' }
