@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { git, snapshot, assertReady } from './repository.mjs';
@@ -14,17 +15,42 @@ export function mainCheckout(root) {
   return null;
 }
 
-export async function chooseChanges(repo, count) {
+export async function chooseChanges(repo, count, stateDirectory) {
   terminal.line(`\n${repo.name.toUpperCase()} · ${count} uncommitted changes on main`, 'yellow');
   if (!process.stdin.isTTY) throw new Error('Choose --skip-uncommitted for an unattended committed-main build.');
   const input = createInterface({ input: process.stdin, output: process.stdout });
   try {
     terminal.line('  C  Commit via Codex    S  Build committed main    Q  Cancel', 'dim');
-    const answer = (await input.question(terminal.paint('Choice [S]: ', 'yellow'))).trim().toLowerCase();
+    const answer = (await waitForChoice(stateDirectory, signal =>
+      input.question(terminal.paint('Choice [S]: ', 'yellow'), { signal }))).trim().toLowerCase();
     if (answer === 'c') return 'commit';
     if (answer === '' || answer === 's') return 'skip';
     throw new Error('Update canceled.');
   } finally { input.close(); }
+}
+
+// Only the input prompt is cancellable. Answering locally and cancelling from
+// a second launcher compete to unlink the same unique file. Only one can win.
+export async function waitForChoice(directory, ask) {
+  const marker = path.join(directory, `choice-${process.pid}-${randomUUID()}.waiting`);
+  const controller = new globalThis.AbortController();
+  const watcher = fs.watch(directory, () => {
+    if (!fs.existsSync(marker)) controller.abort();
+  });
+  watcher.on('error', () => controller.abort());
+  try {
+    fs.writeFileSync(marker, '', { flag: 'wx' });
+    try { return await ask(controller.signal); }
+    finally { finishChoice(marker); }
+  } finally { watcher.close(); }
+}
+
+function finishChoice(marker) {
+  try { fs.unlinkSync(marker); }
+  catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    throw new Error('Update cancelled by another Atlas launcher.', { cause: error });
+  }
 }
 
 export function codexMessage(repo, initial, stateDirectory, review = cliReview) {
@@ -89,7 +115,7 @@ export async function prepareMainChanges({ repos, stateDirectory, dryRun = false
     const count = status.split('\n').length;
     if (dryRun || skip) { log(`${repo.name}: ${count} uncommitted change(s) on main excluded from build.`); continue; }
     const initial = snapshot(root);
-    if (await choose(repo, count) !== 'commit') { log(`${repo.name}: building committed main; uncommitted changes excluded.`); continue; }
+    if (await choose(repo, count, stateDirectory) !== 'commit') { log(`${repo.name}: building committed main; uncommitted changes excluded.`); continue; }
     assertReady(root);
     const message = await review({ ...repo, root }, initial, stateDirectory);
     const head = commitCapturedMain(root, initial, message);

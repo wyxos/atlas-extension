@@ -6,7 +6,11 @@ function Confirm-UpdateLockRecovery {
         [switch]$AlreadyRecovered,
         [bool]$Interactive = (-not [Console]::IsInputRedirected),
         [scriptblock]$ReadAnswer = { Read-Host },
-        [scriptblock]$RecoverAction = { & (Join-Path $PSScriptRoot 'recover-update-lock.ps1') }
+        [scriptblock]$RecoverAction = {
+            & (Join-Path $PSScriptRoot 'recover-update-lock.ps1') -ConfirmStop {
+                Read-Host 'Stop previous update and restart? [y/N]'
+            }
+        }
     )
 
     # Exit 73 belongs to the updater's exclusive-lock conflict, not general failures.
