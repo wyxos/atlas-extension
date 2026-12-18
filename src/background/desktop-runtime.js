@@ -384,6 +384,7 @@ export function createDesktopRuntime(options = {}) {
         void patchDesktopConnectionState(checkpoint, storage);
       },
       onEvent: options.onDownloadEvent,
+      onManagedReload: options.onManagedReload,
       onDiagnosticEvent: options.onDiagnosticEvent,
       onHeartbeat: (lastHeartbeatAt) => {
         void patchDesktopConnectionState({ lastHeartbeatAt }, storage);

@@ -460,7 +460,7 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
   log(`Details: ${logFile}`, 'dim');
   log(`Timings: ${timingFile}`, 'dim');
   if (plans.some((repo) => repo.kind === 'extension' && repo.needed)) {
-    log('Outstanding: reload unpacked Atlas Extension copies in the browser.', 'yellow');
+    log('Extension published. Configured unpacked copies are refreshed separately.', 'dim');
   }
   else log('Nothing outstanding.');
   return plans;

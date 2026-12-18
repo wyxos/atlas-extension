@@ -13,12 +13,13 @@ export async function refreshConfiguredUnpackedExtensions(root) {
   const configurationPath = path.resolve(root, configuration);
 
   try {
-    const { stdout } = await run('pwsh.exe', [
+    const { stdout, stderr } = await run('pwsh.exe', [
       '-NoProfile', '-NonInteractive', '-File',
       path.join(root, 'scripts', 'update-unpacked-extension.ps1'),
-      '-Configuration', configurationPath,
+      '-Configuration', configurationPath, '-ReloadInBrowser',
     ], { cwd: root, windowsHide: true, timeout: 180_000 });
     if (stdout.trim()) console.log(stdout.trim());
+    if (stderr.trim()) console.warn(stderr.trim());
   } catch (error) {
     if (error.stdout?.trim()) console.log(error.stdout.trim());
     console.warn('Could not refresh the configured unpacked Atlas copies. The catalog is still available. '

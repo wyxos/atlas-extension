@@ -8,6 +8,7 @@ import { WebSocketServer } from 'ws';
 export async function nestedLinksFixture(runtimeId) {
   const events = new EventEmitter();
   const sockets = new Set();
+  let reloadCommand;
   const reactions = [];
   const failures = [];
   const unexpected = [];
@@ -128,6 +129,11 @@ export async function nestedLinksFixture(runtimeId) {
   const websocket = new WebSocketServer({ server, path: '/v1/events' });
   websocket.on('connection', socket => {
     sockets.add(socket);
+    socket.on('message', data => {
+      const frame = JSON.parse(data.toString());
+      if (frame.type === 'browser.extension.reloaded') events.emit('reloaded', frame, socket);
+    });
+    if (reloadCommand) socket.send(reloadCommand);
     socket.on('close', () => sockets.delete(socket));
     events.emit('connected');
   });
@@ -145,6 +151,18 @@ export async function nestedLinksFixture(runtimeId) {
     },
     release: () => events.emit('release'),
     connected: () => sockets.size ? Promise.resolve() : once(events, 'connected'),
+    async reloadExtension(requestId, signal) {
+      const previous = new Set(sockets);
+      assert.ok(previous.size);
+      reloadCommand = JSON.stringify({ type: 'browser.extension.reload', requestId });
+      try {
+        for (const socket of previous) socket.send(reloadCommand);
+        const [receipt, socket] = await once(events, 'reloaded', { signal });
+        assert.ok(!previous.has(socket), 'Only a newly connected worker should report success');
+        assert.equal(receipt.requestId, requestId);
+        return receipt;
+      } finally { reloadCommand = undefined; }
+    },
     nextReaction: () => once(events, 'reaction'),
     nextFailure: () => once(events, 'failure'),
     nextOpen: () => once(events, 'open'),

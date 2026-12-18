@@ -7,7 +7,8 @@ param(
     [string[]] $ExtensionPath,
 
     [Parameter(Mandatory, ParameterSetName='Config')]
-    [string] $Configuration
+    [string] $Configuration,
+    [switch] $ReloadInBrowser
 )
 
 $ErrorActionPreference = 'Stop'
@@ -128,7 +129,12 @@ function Update-AtlasFolder([string] $TargetPath, [string] $PackagePath) {
             [IO.Directory]::Move($backup, $targetPath)
             throw
         }
-        Write-Host "Staged Atlas $version in $targetPath. Click Reload for Atlas in Brave."
+        Write-Host "Staged Atlas $version in $targetPath."
+        if ($ReloadInBrowser) {
+            & node.exe (Join-Path $PSScriptRoot 'reload-unpacked.mjs') $targetPath $version.ToString()
+            if ($LASTEXITCODE -eq 0) { return }
+        }
+        Write-Host "Click Reload for Atlas in Brave."
     }
     finally {
         $lock.Dispose()

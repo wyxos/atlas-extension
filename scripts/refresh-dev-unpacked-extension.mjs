@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { buildExtension, loadBuildEnv } from '../src/release-core.mjs';
+import { reloadUnpacked } from './reload-unpacked.mjs';
 
 const run = promisify(execFile);
 
@@ -74,6 +75,7 @@ export async function refreshDevFolder(folder, { build }) {
 }
 
 export async function refreshDevUnpackedExtensions(root, configurationPath, {
+  reload = reloadUnpacked,
   build = destination => buildExtension({ channel: 'dev', destination, root }),
   isClean = async () => !(await run('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: root })).stdout.trim(),
 } = {}) {
@@ -88,7 +90,8 @@ export async function refreshDevUnpackedExtensions(root, configurationPath, {
   for (const folder of folders) {
     try {
       const version = await refreshDevFolder(folder, { build });
-      console.log(`Built dev Atlas ${version} in ${folder}. Click Reload for Atlas in the browser that loads it.`);
+      console.log(`Built dev Atlas ${version} in ${folder}.`);
+      await reload(folder, 'dev', version);
     } catch (error) {
       failed = true;
       console.warn(`Could not refresh ${folder}: ${error.message}`);

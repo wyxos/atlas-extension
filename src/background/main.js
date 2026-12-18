@@ -27,6 +27,7 @@ import { reactionDiagnosticFromError, reactionFailureCodes, reactionMessageTypes
 import { createReactionFailureHistory } from './reaction-diagnostics.js';
 import { reactionFailureFromError } from '../content/reaction-failure-state.js';
 import { createDesktopRuntime } from './desktop-runtime.js';
+import { createManagedReload } from './managed-reload.js';
 import { createDownloadEventState } from './download-event-state.js';
 import { createEventProbeRunner } from './event-probe-runtime.js';
 import { createPerformanceDiagnosticStore } from './performance-diagnostics.js';
@@ -87,6 +88,9 @@ const eventProbes = createEventProbeRunner({
 });
 const reactionFailures = createReactionFailureHistory();
 const desktopRuntime = createDesktopRuntime({
+  onManagedReload: createManagedReload({
+    reload: () => pageExclusions.ready.then(() => handleExtensionReloadRequest({ tabAllowed })),
+  }),
   reactionFailures: () => reactionFailures.snapshot(),
   onConnected: context => { void reactionFailures.flush(context).catch(() => {}); },
   onConnectionLost: () => { void notifyActiveTabOfConnectionLoss(); },

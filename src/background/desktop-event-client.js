@@ -14,6 +14,7 @@ export function createDesktopEventClient({
   getSequence,
   onCheckpoint,
   onEvent,
+  onManagedReload,
   onHeartbeat,
   onDiagnosticEvent,
   onPolicyChanged,
@@ -149,6 +150,16 @@ export function createDesktopEventClient({
       return;
     }
 
+    if (frame.type === 'browser.extension.reload') {
+      const target = socket;
+      const connected = () => target === socket && generation === connectionGeneration && !stopped;
+      if (onManagedReload) {
+        void onManagedReload(frame.requestId, connected).then(result => {
+          if (result && connected()) target.send(JSON.stringify(result));
+        }).catch(() => {}); // The updater retries delivery on the next live socket.
+      }
+      return;
+    }
     if (frame.type === 'browser.root_tab.open') {
       // Private commands are never download events or resumable checkpoints.
       if (!rootTabsReady || !validRootTabRequest(frame)) return;

@@ -181,7 +181,7 @@ test('builds captured main, preserves live index/branch/edits, skips success and
   assert.deepEqual(f.repos.map((repo) => [git(repo.root, ['status', '--porcelain']), git(repo.root, ['write-tree']), git(repo.root, ['symbolic-ref', 'HEAD'])]), before);
   assert.deepEqual(fs.readdirSync(path.join(f.stateDirectory, 'workspaces')), []);
   assert.ok(fs.existsSync(path.join(f.stateDirectory, 'cache', 'desktop-target')));
-  assert.ok(f.logs.some((line) => line.includes('Outstanding: reload')));
+  assert.ok(f.logs.some((line) => line.includes('Extension published.')));
   assert.ok((await runIsolatedUpdate(f)).every((repo) => !repo.needed));
   fs.unlinkSync(f.repos[1].artifact);
   const restored = await runIsolatedUpdate(f);

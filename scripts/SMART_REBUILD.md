@@ -141,9 +141,8 @@ Desktop before rerunning the updater.
    `catalogUrl` (the HTTPS catalog base URL) and `extensionPaths` (an array of absolute
    local folders shown under **Loaded from** in Brave). The refresh uses the private
    catalog's HTTPS feed and ZIP, preserves each folder path, and keeps a sibling
-   `.atlas-previous` backup. Click **Reload** in each profile to activate the new
-   files. Run `scripts/update-unpacked-extension.ps1 -Configuration <file>` to
-   refresh on another PC or retry independently of publication. Append `-WhatIf`
+   `.atlas-previous` backup. Run `scripts/update-unpacked-extension.ps1 -Configuration <file> -ReloadInBrowser`
+   to refresh on another PC or retry independently of publication. Append `-WhatIf`
    to see which folders would change. The catalog publishes only Stable, so the
    optional `devExtensionPaths` array lists folders that receive a local dev-channel
    build of the checkout instead, for agent testing against Desktop Dev. The refresh
@@ -151,6 +150,15 @@ Desktop before rerunning the updater.
    folder and keeps the same `.atlas-previous` backup. Run
    `node scripts/refresh-dev-unpacked-extension.mjs` to refresh them on their own.
    Normal package download caches and updater state remain available for future runs.
+
+   After replacing a folder, the updater asks the matching Desktop app to reload
+   the unpacked extension in Brave. Keep Developer mode enabled and pair each
+   extension with its own local Desktop channel. The updater checks the running
+   version when the extension reconnects. It leaves open tabs alone.
+
+   If the previous extension predates automatic reload, click **Reload** once
+   on `brave://extensions` for each copy. The updater also shows the folder to
+   reload if Desktop or Brave is closed or the new version cannot be verified.
 
 Commit desired source updates to local main before rebuilding, or use the commit
 choice in the launcher. Codex determines versioning after those commits, with Cursor
