@@ -161,13 +161,66 @@ test('falls back when the only parent is the document body', () => {
   assert.equal(documentContext.body.style.position, undefined);
 });
 
+function createCoveredVideo(coverRect) {
+  const videoRect = { bottom: 700, height: 600, left: 0, right: 340, top: 100, width: 340 };
+  const documentContext = createFakeDocument();
+  const outer = createFakeElement('div', videoRect, documentContext);
+  const stack = createFakeElement('div', videoRect, documentContext);
+  const wrapper = createFakeElement('div', videoRect, documentContext);
+  const video = createFakeElement('video', videoRect, documentContext);
+  const cover = createFakeElement('div', coverRect, documentContext);
+  const page = createFakeElement('div', { bottom: 2000, height: 2000, left: 0, right: 1440, top: 0, width: 1440 }, documentContext);
+  documentContext.body.append(page);
+  page.append(outer);
+  outer.append(stack);
+  stack.append(wrapper);
+  wrapper.append(video);
+  documentContext.coverAt = cover;
+  return { cover, documentContext, outer, page, video, wrapper };
+}
+
+test('lifts a video badge above a click layer that covers the player', () => {
+  const { cover, documentContext, outer, video } = createCoveredVideo({
+    bottom: 700, height: 600, left: 0, right: 340, top: 100, width: 340,
+  });
+  outer.append(cover);
+
+  const manager = createBadgeHostManager({ documentContext, getComputedStyle: () => ({ position: 'relative' }) });
+  const placement = manager.placeBadge('asset-1', video, { type: 'video' }, { variant: 'asset', viewportPadding: 4 });
+
+  assert.equal(placement.portalTarget.parentElement.getRootNode().host.parentElement, outer);
+  assert.equal(placement.hostStyle.top, '548px');
+
+  // Keeps the lifted owner when the badge point later leaves the viewport.
+  documentContext.coverAt = null;
+  const again = manager.placeBadge('asset-1', video, { type: 'video' }, { variant: 'asset', viewportPadding: 4 });
+  assert.equal(again.portalTarget.parentElement.getRootNode().host.parentElement, outer);
+});
+
+test('keeps the badge in its wrapper when a page-wide popup covers the video', () => {
+  const { cover, documentContext, page, video, wrapper } = createCoveredVideo({
+    bottom: 900, height: 900, left: 0, right: 1440, top: 0, width: 1440,
+  });
+  page.append(cover);
+
+  const placement = createBadgeHostManager({ documentContext, getComputedStyle: () => ({ position: 'relative' }) })
+    .placeBadge('asset-1', video, { type: 'video' }, { variant: 'asset', viewportPadding: 4 });
+
+  assert.equal(placement.portalTarget.parentElement.getRootNode().host.parentElement, wrapper);
+});
+
 function createFakeDocument() {
   return {
     body: createFakeElement('body'),
+    coverAt: null,
     createElement(tagName) {
       return createFakeElement(tagName, null, this);
     },
+    defaultView: { innerHeight: 900, innerWidth: 1440 },
     documentElement: createFakeElement('html'),
+    elementFromPoint() {
+      return this.coverAt;
+    },
   };
 }
 
@@ -206,6 +259,12 @@ function createFakeElement(tagName, rect = null, ownerDocument = null) {
       this.shadowRoot = root;
 
       return root;
+    },
+    contains(node) {
+      for (let current = node; current; current = current.parentElement) {
+        if (current === this) return true;
+      }
+      return false;
     },
     getBoundingClientRect() {
       return rect ?? {

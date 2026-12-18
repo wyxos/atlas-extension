@@ -6,6 +6,7 @@ const badgeHostAttribute = 'data-atlas-extension-badge-host';
 const compactBadgeHeight = 50;
 const compactBadgeWidth = 40;
 const maximumAncestorDepth = 5;
+const maximumCoverDepth = 12;
 const videoControlOffset = 48;
 
 export function createBadgeHostManager({
@@ -14,10 +15,11 @@ export function createBadgeHostManager({
 } = {}) {
   const hostsById = new Map();
   const retainedOwners = new WeakMap();
+  const uncoveredOwners = new WeakMap();
   let isVisible = true;
 
   function placeBadge(id, element, asset = {}, options = {}) {
-    const owner = resolveBadgeContainer(element, { getComputedStyle });
+    const owner = resolveOwner(element, asset);
 
     if (owner === null) {
       remove(id);
@@ -49,6 +51,22 @@ export function createBadgeHostManager({
       hostStyle: placement.hostStyle,
       portalTarget: host.portalTarget,
     };
+  }
+
+  // Players such as Instagram's put a transparent click layer over the video
+  // outside its wrapper, in a stacking context the badge cannot rise above.
+  // Move the badge up to the wrapper that also holds that layer. Keep the
+  // choice so scrolling the point off screen does not move the badge back.
+  function resolveOwner(element, asset) {
+    const remembered = uncoveredOwners.get(element);
+    if (remembered?.contains?.(element)) return remembered;
+
+    const owner = resolveBadgeContainer(element, { getComputedStyle });
+    const uncovered = owner && uncoveredContainer(owner, element, asset, documentContext);
+    if (!uncovered) return owner;
+
+    uncoveredOwners.set(element, uncovered);
+    return uncovered;
   }
 
   function ensureHost(id, owner) {
@@ -203,6 +221,30 @@ export function resolveBadgeContainer(element, {
   }
 
   return isUsableContainer(directParent) ? directParent : null;
+}
+
+function uncoveredContainer(owner, element, asset, documentContext) {
+  const mediaRect = rectFor(element);
+  const view = documentContext.defaultView;
+  if (!hasUsableArea(mediaRect) || !documentContext.elementFromPoint || !view) return null;
+
+  // Test where the badge sits: centered, just above the video controls.
+  const x = mediaRect.left + (mediaRect.width / 2);
+  const y = Math.max(mediaRect.top, mediaRect.bottom - badgeOffsetForAsset(asset) - 12);
+  if (x < 0 || y < 0 || x >= view.innerWidth || y >= view.innerHeight) return null;
+
+  const cover = documentContext.elementFromPoint(x, y);
+  if (!cover || cover === element || owner.contains?.(cover) || cover.hasAttribute?.(badgeHostAttribute)) return null;
+
+  let candidate = owner.parentElement;
+  for (let depth = 0; candidate && depth < maximumCoverDepth; depth += 1) {
+    if (candidate.contains?.(cover)) {
+      return isUsableContainer(candidate) && isVisualContainer(candidate, element, { direct: true }) ? candidate : null;
+    }
+    candidate = candidate.parentElement;
+  }
+
+  return null;
 }
 
 function createPlacementStyles({
