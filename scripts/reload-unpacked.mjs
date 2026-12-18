@@ -1,14 +1,30 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { desktopChannelBases } from '../src/shared/desktop-contract.js';
+
+// The installer confirms process launch before Desktop binds its listener.
+// Retry only refused connections. Once accepted, a request can trigger a
+// browser reload even if the response is lost, so never send it twice.
+async function sendWhenReady(request, url, options, wait) {
+  for (const pause of [500, 1000, 2000, 4000, 8000]) {
+    try { return await request(url, options); }
+    catch (error) {
+      if (error.cause?.code !== 'ECONNREFUSED') throw error;
+      await wait(pause);
+    }
+  }
+  return request(url, options);
+}
 
 // Keep the proof out of the request. A different browser profile, channel or
 // unpacked directory must not be able to confirm this copy by echoing its ID.
 export async function verifyReload(folder, channel, version, {
   state = path.join(process.env.LOCALAPPDATA, 'AtlasBuild'),
   request = fetch,
+  wait = delay,
 } = {}) {
   if (!['dev', 'stable'].includes(channel) || !path.isAbsolute(folder) ||
       !fs.lstatSync(folder).isDirectory()) throw new Error('Invalid unpacked folder.');
@@ -26,13 +42,13 @@ export async function verifyReload(folder, channel, version, {
   fs.writeFileSync(ticket, requestId, { flag: 'wx' });
   try {
     fs.writeFileSync(marker, JSON.stringify({
-      channel, version, requestId, proof, expires: Date.now() + 30_000,
+      channel, version, requestId, proof, expires: Date.now() + 45_000,
     }), { flag: 'wx' });
     try {
-      const response = await request(`${desktopChannelBases[channel]}/internal/extension-reload`, {
+      const response = await sendWhenReady(request, `${desktopChannelBases[channel]}/internal/extension-reload`, {
         method: 'POST', headers: { 'x-atlas-reload': requestId }, redirect: 'error',
-        signal: globalThis.AbortSignal.timeout(30_000),
-      });
+        signal: globalThis.AbortSignal.timeout(45_000),
+      }, wait);
       if (!response.ok) throw new Error(`Desktop returned HTTP ${response.status}.`);
       const receipt = await response.json();
       if (receipt.proof !== proof || receipt.version !== version) {
