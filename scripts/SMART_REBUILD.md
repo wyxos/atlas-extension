@@ -103,12 +103,27 @@ Desktop before rerunning the updater.
    these script declarations and the required asset preparation scripts before
    creating a build scope. A missing npm script stops the update without
    starting automatic source repair. Older captured revisions retain their
-   original validation commands. Desktop's pre-commit hook runs the same check
-   and tests and saves a receipt for the exact tree it validated. When the
-   captured commit has a matching receipt, or is an updater version commit whose
-   parent has one, the updater skips its format, check and test steps; the
-   installer build still prepares resources and builds the renderer. Commits
-   without a receipt keep the full validation. Desktop receives frozen provider test sources
+   original validation commands. Desktop's pre-commit hook saves a validation
+   receipt for the exact tree it validated, with the Node and rustc versions it
+   used. A full hook run (check, frontend and Rust tests) earns a receipt on its
+   own. A hook that runs only the suites the staged files affect earns one only
+   when the parent commit's tree already has a receipt, so a chain of targeted
+   commits on a fully validated commit stays receipted. Tooling, dependency,
+   unmapped or unreadable paths always force the full hook run.
+   The updater then decides per captured commit:
+   - The commit has a receipt, or is an updater version commit whose parent has
+     one: skip the format, check and test steps.
+   - Otherwise Desktop's `validation-basis.mjs` finds the newest first-parent
+     ancestor with a receipt (within 200 commits) and plans the suites for every
+     file changed since, ignoring updater version commits. When that plan is
+     not a full run, the updater runs only those suites. A source repair during
+     the update, or a live Desktop checkout whose planner differs from the
+     captured commit, falls back to every check.
+   - Otherwise it runs every check.
+   The installer build still prepares resources and builds the renderer. After
+   validation passes, the updater saves a receipt for the validated tree when
+   the captured checkout uses the same toolchain, so commits made after a
+   release keep extending receipts. A dry run prints the decision. Desktop receives frozen provider test sources
    when required, and `EXTENSION_SOURCE` points to the captured Extension
    snapshot. Build Extension stable output and install Desktop through the
    existing graceful shutdown and silent install flow.

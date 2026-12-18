@@ -18,7 +18,7 @@ import { readRustTestTimings } from './rust-test-timings.mjs';
 import { clearInstallerTimingReports, readInstallerTimings, readInstalledReopenTiming } from './installer-timings.mjs';
 import { desktopCheckLabels, frontendOnlyChecks, DesktopChecksFailure, runDesktopCheckBranches, planDesktopChecks } from './desktop-checks.mjs';
 import { observeCompilerCache } from './compiler-metrics.mjs';
-import { commitHookValidation } from './commit-validation.mjs';
+import { commitHookValidation, describeValidation, recordValidation } from './commit-validation.mjs';
 import { catalogBuildDirectory, catalogCheckpoint, publishPendingCatalog } from './catalog-publication.mjs';
 import { publishExtension, recoverPublication, removeWorkspace } from './build-outputs.mjs';
 import { isolatedBuildEnvironment, openBuildScope } from './build-scope.mjs';
@@ -51,20 +51,24 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
   log('\nATLAS UPDATE', 'blue');
   for (const repo of plans) log(`${repo.name}: ${repo.needed ? 'pending'
     : repo.documentationOnly ? 'documentation only; installed output verified' : 'up to date'} · main ${repo.head.slice(0, 8)}`, repo.needed ? 'yellow' : 'green');
+  const desktop = plans.find((repo) => repo.kind === 'desktop' && repo.needed);
+  let desktopValidation, validation = null;
+  try { desktopValidation = desktop && planDesktopChecks(
+    JSON.parse(git(desktop.root, ['show', `${desktop.head}:package.json`])).scripts ?? {}); }
+  catch (error) { if (!dryRun) throw error; log(`Desktop: cannot plan validation (${error.message.split('\n')[0]}).`, 'dim'); }
+  if (desktopValidation?.sourceCheck) {
+    try { validation = await commitHookValidation(desktop); log(describeValidation(validation), 'dim'); }
+    catch (error) { log(`Desktop: could not read the commit-hook validation receipt (${error.message}).`, 'dim'); }
+  }
+  // A receipt skips Desktop's checks; an affected plan runs only some of them.
+  const hookValidation = validation?.mode === 'receipt' ? validation : null;
+  const affected = validation?.mode === 'affected' ? validation : null;
   if (dryRun) { log('Inspection complete. No source, versions, builds or installations changed.'); return plans; }
   const extension = plans.find(repo => repo.kind === 'extension');
   const publishCatalogCheckpoint = () => publishPendingCatalog({ repo: extension,
     host: catalogHost, state, statePath, publish: publishCatalog, log });
   await publishCatalogCheckpoint();
   if (!plans.some((repo) => repo.needed)) { log('Complete. Nothing outstanding.'); return plans; }
-  const desktop = plans.find((repo) => repo.kind === 'desktop' && repo.needed);
-  const desktopValidation = desktop && planDesktopChecks(
-    JSON.parse(git(desktop.root, ['show', `${desktop.head}:package.json`])).scripts ?? {});
-  let hookValidation = null;
-  if (desktopValidation?.sourceCheck) {
-    try { hookValidation = await commitHookValidation(desktop); }
-    catch (error) { log(`Desktop: could not read the commit-hook validation receipt (${error.message}).`, 'dim'); }
-  }
   fs.mkdirSync(stateDirectory, { recursive: true });
   const workspaceParent = path.join(stateDirectory, 'workspaces');
   fs.mkdirSync(workspaceParent, { recursive: true });
@@ -92,6 +96,10 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
   const run = (name, args, cwd, options = {}) => execute(name, args, { cwd, env: environment, logFile,
     status: (message) => display.status(message.replace(/^Desktop: /, '')), ...options });
   const runFrontend = (name, args, cwd) => run(name, args, cwd, { frontendOnly: true });
+  const saveReceipt = async (repo, tree, basis) => {
+    try { if (await recordValidation(repo, tree, basis)) log(`  Saved a validation receipt for ${tree.slice(0, 8)}.`, 'dim'); }
+    catch (error) { log(`  Could not save a validation receipt (${error.message}).`, 'dim'); }
+  };
   let rustAttempt = 0;
   const npm = async (script, repo, recordRustTiming, recordCompiler) => {
     const desktopSourceCheck = repo.kind === 'desktop' && script === 'check';
@@ -200,9 +208,10 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
     }
     if (repo.kind === 'desktop' && hookValidation) {
       // The installer build still prepares resources and builds the renderer.
-      steps.push({ title: 'Desktop: reuse commit-hook validation', repo, action: () => {
+      steps.push({ title: 'Desktop: reuse commit-hook validation', repo, action: async () => {
         repo.validatedTree = hookValidation.tree;
         log(`  The commit hook validated ${hookValidation.tree.slice(0, 8)}; skipping the source check and tests.`, 'green');
+        if (hookValidation.basis) await saveReceipt(repo, hookValidation.tree, hookValidation.basis);
       } });
     } else if (repo.kind === 'desktop') {
       const step = { title: 'Desktop: run frontend and native checks', repo, validationGroup: true, repairable: true,
@@ -210,17 +219,31 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
           step.rustTests = undefined;
           repo.validatedTree = undefined;
           const sourceTree = desktopValidation.sourceCheck ? snapshot(repo.snapshot).tree : undefined;
-          await runDesktopCheckBranches(async check => {
-            const title = `${repo.name}: ${labels[check]}`;
+          // A repair changes files the affected plan never saw, so it reruns everything.
+          const suites = affected && !repo.pendingRepair ? affected.suites : null;
+          const timed = async (check, label, perform) => {
+            const title = `${repo.name}: ${label}`;
             const started = performance.now();
             let compilerCache;
             log(title, 'blue');
-            await timings.stage(title, () => npm(check, repo, value => { step.rustTests = value; }, value => { compilerCache = value; }),
+            await timings.stage(title, () => perform(value => { compilerCache = value; }),
               () => ({ ...(check === 'test:rust' ? { rustTests: step.rustTests } : {}), compilerCache }));
-            log(`  OK  ${labels[check]} (${Math.round((performance.now() - started) / 1000)}s)`, 'green');
-          }, desktopValidation.branches);
+            log(`  OK  ${label} (${Math.round((performance.now() - started) / 1000)}s)`, 'green');
+          };
+          const npmCheck = check => recordCompiler => npm(check, repo, value => { step.rustTests = value; }, recordCompiler);
+          if (suites) {
+            await runDesktopCheckBranches(async label => {
+              const suite = suites.find(item => item.label === label);
+              await timed(suite.npm, label, suite.npm ? npmCheck(suite.npm) : () => run(process.execPath,
+                ['scripts/runtime-launcher.mjs', ...suite.launcher], repo.snapshot,
+                { frontendOnly: !['lint:rust', 'check:test-database'].includes(suite.launcher[0]) }));
+            }, [suites.map(suite => suite.label)]);
+          } else {
+            await runDesktopCheckBranches(check => timed(check, labels[check], npmCheck(check)), desktopValidation.branches);
+          }
           await saveRepair(repo);
           repo.validatedTree = sourceTree;
+          if (sourceTree) await saveReceipt(repo, sourceTree, suites ? affected.basis : undefined);
         } };
       steps.push(step);
     }
@@ -304,7 +327,7 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
         const blocker = failures?.find(({ check, error }) => check.startsWith('prepare:')
           || !(error instanceof CommandFailure) || !canRepairFailure(error));
         const selected = blocker ?? failures?.[0];
-        const failureTitle = selected ? `${step.repo.name}: ${desktopCheckLabels[selected.check]}` : step.title;
+        const failureTitle = selected ? `${step.repo.name}: ${desktopCheckLabels[selected.check] ?? selected.check}` : step.title;
         if (selected) error = selected.error;
         view.fail();
         if (step.rustTests) view.rustTests(step.rustTests);
@@ -324,7 +347,7 @@ export async function runIsolatedUpdate({ repos, stateDirectory, dryRun = false,
             const before = snapshot(repo.snapshot);
             const repairLog = path.join(path.dirname(logFile), `repair-${repo.kind}-${repo.repairAttempts}.log`);
             const repairFailures = failures?.length > 1 ? failures.map(({ check, error }) => ({
-              ...error, step: `${repo.name}: ${desktopCheckLabels[check]}`,
+              ...error, step: `${repo.name}: ${desktopCheckLabels[check] ?? check}`,
             })) : undefined;
             const result = await repair({ repo, failure: { ...error, step: failureTitle, failures: repairFailures, previousAttempt }, execute,
               env: { ...environment, ATLAS_UPDATER_REPAIR_ACTIVE: '1' }, logFile: repairLog,
