@@ -1,6 +1,7 @@
 import { createDesktopContractError, isDesktopPairingRequiredError } from '../shared/desktop-contract.js';
 import { desktopCapabilities, hasDesktopCapability } from '../shared/desktop-capabilities.js';
 import { createRootTabOpener, validRootTabRequest } from './root-tab-opener.js';
+import { validSessionRefreshRequest } from './session-refresh.js';
 
 const reconnectDelaysMs = [1000, 2500, 5000, 10000, 30000];
 const downloadEventTypes = new Set([
@@ -15,6 +16,7 @@ export function createDesktopEventClient({
   onCheckpoint,
   onEvent,
   onManagedReload,
+  onSessionRefresh,
   onHeartbeat,
   onDiagnosticEvent,
   onPolicyChanged,
@@ -38,6 +40,7 @@ export function createDesktopEventClient({
   let connectionGeneration = 0;
   const rootTabs = createRootTabOpener({ runtime, tabsApi });
   let rootTabsReady = false;
+  let sessionRefreshReady = false;
 
   async function start() {
     stopped = false;
@@ -82,6 +85,7 @@ export function createDesktopEventClient({
 
       socket = new WebSocketImpl(websocketUrl);
       rootTabsReady = false;
+      sessionRefreshReady = false;
       bindSocket(socket, generation);
     } catch (error) {
       if (stopped || generation !== connectionGeneration) return;
@@ -147,6 +151,24 @@ export function createDesktopEventClient({
           rootTabsReady = true;
         } catch { /* A disconnected socket cannot accept browser commands. */ }
       }
+      if (!sessionRefreshReady && onSessionRefresh
+        && hasDesktopCapability(credentials, desktopCapabilities.browserSessionRefresh)) {
+        try {
+          socket.send(JSON.stringify({ type: 'browser.session_refresh.ready', version: 1 }));
+          sessionRefreshReady = true;
+        } catch { /* A disconnected socket cannot accept browser commands. */ }
+      }
+      return;
+    }
+
+    if (frame.type === 'browser.session.refresh') {
+      // Private commands are never download events or resumable checkpoints.
+      if (!sessionRefreshReady || !validSessionRefreshRequest(frame)) return;
+      const commandSocket = socket;
+      const connected = () => commandSocket === socket && generation === connectionGeneration && !stopped;
+      void onSessionRefresh(frame).then((reply) => {
+        if (reply && connected()) commandSocket.send(JSON.stringify(reply));
+      }).catch(() => {}); // Desktop stops waiting and reports the download as not refreshed.
       return;
     }
 

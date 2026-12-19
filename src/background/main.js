@@ -34,6 +34,7 @@ import { createPerformanceDiagnosticStore } from './performance-diagnostics.js';
 import { fanoutTabMessage } from './message-fanout.js';
 import { createPageDesktopApi, isAtlasApiMessage } from './page-desktop-api.js';
 import { createPageExclusionGate, isPageSender, pageExcludedError } from './page-exclusion-gate.js';
+import { createSessionRefresh } from './session-refresh.js';
 const openTabs = createOpenTabRegistry({ tabAllowed: (tabId, url) => pageExclusions.mayUseTab(tabId, url) });
 const pageExclusions = createPageExclusionGate({
   onBlocked: retireExcludedPage,
@@ -87,6 +88,7 @@ const eventProbes = createEventProbeRunner({
   sendToTab: sendTabMessage,
 });
 const reactionFailures = createReactionFailureHistory();
+const refreshSession = createSessionRefresh({ urlAllowed: url => !pageExclusions.isBlocked(url) });
 const desktopRuntime = createDesktopRuntime({
   onManagedReload: createManagedReload({
     reload: () => pageExclusions.ready.then(() => handleExtensionReloadRequest({ tabAllowed })),
@@ -95,6 +97,7 @@ const desktopRuntime = createDesktopRuntime({
   onConnected: context => { void reactionFailures.flush(context).catch(() => {}); },
   onConnectionLost: () => { void notifyActiveTabOfConnectionLoss(); },
   onDownloadEvent: relayDownloadEvent,
+  onSessionRefresh: frame => pageExclusions.ready.then(() => refreshSession(frame)),
   onDiagnosticEvent: (payload) => eventProbes.receive(payload),
   onResyncRequired: relayDesktopResyncRequired,
 });

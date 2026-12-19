@@ -8,6 +8,7 @@ export const desktopCapabilities = Object.freeze({
   browserContainerActions: 'browser-container-actions-v1',
   backgroundTabOpen: 'background-tab-open-v1',
   browserRootTabs: 'browser-root-tabs-v1',
+  browserSessionRefresh: 'browser-session-refresh-v1',
   browserAuthenticatedDownload: 'browser-authenticated-download-v1',
   pairingName: 'pairing-name-v1',
   widgetPlacementReset: 'widget-placement-reset-v1',
