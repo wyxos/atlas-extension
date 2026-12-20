@@ -1,4 +1,4 @@
-import { deriveReferrerMatchIdentity } from '../shared/asset-match-identity.js';
+import { deriveAssetMatchIdentity, deriveReferrerMatchIdentity } from '../shared/asset-match-identity.js';
 import { createDesktopContractError } from '../shared/desktop-contract.js';
 
 export const reactionPreviewTransport = {
@@ -35,11 +35,14 @@ export function postAssetReaction({
   preferences,
 }) {
   const referrerIdentity = deriveReferrerMatchIdentity({ referrerUrl, preferences });
+  const matchIdentity = asset.networkMediaKind && referrerIdentity
+    ? deriveAssetMatchIdentity({ asset, referrerUrl, preferences, siteDomain: new URL(referrerUrl).hostname }).matchIdentity
+    : asset.matchIdentity;
   return transport.reaction(credentials, {
     asset_url: asset.source,
     ...(contentRating ? { content_rating: contentRating } : {}),
     ...(asset.providerIdentity ? { provider_identity: asset.providerIdentity } : {}),
-    ...(asset.matchIdentity ? { match_identity: asset.matchIdentity } : {}),
+    ...(matchIdentity ? { match_identity: matchIdentity } : {}),
     ...(referrerIdentity ? { referrer_match_identity: referrerIdentity } : {}),
     ...(downloadAction ? { download_action: downloadAction } : {}),
     metadata: buildAssetMetadata(asset),

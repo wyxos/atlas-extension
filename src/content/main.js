@@ -197,7 +197,7 @@ function syncAsset(element) {
   const rawAsset = describeAssetElement(element);
   const asset = rawAsset === null
     ? null
-    : withVideoStatusSource(decorateAssetWithMatchIdentity(rawAsset, { referrerUrl: window.location.href }), element);
+    : decorateAssetWithMatchIdentity(withVideoStatusSource(rawAsset, element), { referrerUrl: window.location.href });
   if (asset === null || !element?.isConnected) {
     removeBadge(element);
     return false;

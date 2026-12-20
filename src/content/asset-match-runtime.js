@@ -18,7 +18,7 @@ export function decorateAssetWithMatchIdentity({
   if (pageContext?.provider) asset = { ...asset, providerReferrerUrl: pageUrl };
   if (providerIdentity) asset = { ...asset, providerIdentity, providerReferrerUrl: pageUrl };
   const result = deriveAssetMatchIdentity({
-    asset,
+    asset: asset.statusSource ? { ...asset, source: assetStatusSource(asset) } : asset,
     pageUrl,
     preferences,
     referrerUrl,

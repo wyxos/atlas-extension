@@ -55,7 +55,8 @@ test('a reaction uses its own downloaded Blob even when another video loaded lat
   assert.equal(request.asset_url, 'https://cdn.test/selected.mp4?signature=synthetic');
   assert.equal(request.referrer_url, page);
   assert.equal(request.metadata.network_media_kind, 'direct');
-  assert.equal(request.match_identity, undefined);
+  assert.equal(request.match_identity.match_by, 'source');
+  assert.equal(request.match_identity.match_url, request.asset_url);
   assert.equal(match(capture, candidate, { ...scope, documentId: 'another' }).source, page);
   assert.equal(match(capture, { url: 'https://cdn.test/unobserved.mp4', kind: 'direct' }).source, page);
 });
