@@ -6,7 +6,7 @@ import { createGalleryReactionRuntime } from './gallery-reaction-runtime.js';
 
 export function createPageContentSession({
   start, stop, browserActions, statusChecks, scheduleScan, schedulePositionUpdate,
-  batchProviderState, closeTabMode, widgetPlacement, interests, gallery, runtime,
+  batchProviderState, closeTabMode, videoDownload, widgetPlacement, interests, gallery, runtime,
 }) {
   let preferencesInitialized = false;
 
@@ -26,6 +26,7 @@ export function createPageContentSession({
       preferencesInitialized = true;
       void batchProviderState.initialize();
       void closeTabMode.initialize();
+      void videoDownload.initialize();
       void initializeAssetSourcePreferences({ onChanged: () => {
         statusChecks.reset(); scheduleScan(); schedulePositionUpdate();
       } });

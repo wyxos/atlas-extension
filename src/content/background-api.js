@@ -176,6 +176,19 @@ export function updateCloseTabModeViaBackground({
   }, { runtime, timeoutMs });
 }
 
+export function updateVideoDownloadViaBackground({
+  runtime = globalThis.chrome?.runtime,
+  siteDomain,
+  timeoutMs = defaultTimeoutMs,
+  videoDownload,
+}) {
+  return sendBackgroundRequest({
+    siteDomain,
+    type: 'atlas-extension.desktop.update-video-download',
+    videoDownload,
+  }, { runtime, timeoutMs });
+}
+
 export function updateBatchProviderPreferenceViaBackground({
   enabled,
   provider,

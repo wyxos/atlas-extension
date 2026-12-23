@@ -107,6 +107,16 @@ export function createDesktopTransport(options = {}) {
     });
   }
 
+  function updateVideoDownload(credentials, body, requestOptions = {}) {
+    return request('/v1/runtime-policy/video-download', {
+      ...requestOptions,
+      body,
+      credentials,
+      method: 'PUT',
+      mutation: true,
+    });
+  }
+
   function updateBatchProviderPreference(credentials, body, requestOptions = {}) {
     return request('/v1/runtime-policy/batch-provider-preference', {
       ...requestOptions,
@@ -311,6 +321,7 @@ export function createDesktopTransport(options = {}) {
     unpair,
     updateBatchProviderPreference,
     updateCloseTabMode,
+    updateVideoDownload,
     updateWidgetPlacement,
   };
 }

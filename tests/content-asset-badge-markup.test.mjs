@@ -34,9 +34,8 @@ test('asset badge exposes settings and keeps the close tab controls in its page 
   assert.match(source, /aria-haspopup="dialog"/);
   assert.doesNotMatch(source, /close-mode-change|After download queues|After download completes/);
   assert.match(settings, /ExtensionDialog/);
-  assert.match(settings, /aria-controls="atlas-widget-close-tab-options"/);
+  assert.match(settings, /name="atlas-widget-close-tab"/);
   assert.match(settings, /Close tab/);
-  assert.match(settings, /type="radio"/);
   assert.match(settings, /After download queues/);
   assert.match(settings, /After download completes/);
   assert.match(settings, /Reset position/);

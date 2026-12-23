@@ -25,11 +25,13 @@ export function createBadgePresentation(asset, visibleRect, viewportPadding, sta
     batch: normalizeBatchState(state.batch),
     canDeleteFile: isDownloaded && file?.id !== null,
     canOpenFile: isDownloaded && file?.id !== null,
-    ...optionalCloseTabState(state.closeTab),
+    ...optionalSiteSetting('closeTab', state.closeTab, normalizeCloseTabMode(state.closeTab?.mode ?? closeTabModes.off)),
+    ...optionalSiteSetting('videoDownload', state.videoDownload, state.videoDownload?.mode),
     download,
     file,
     ...optionalString('closeTabModeError', state.closeTabModeError),
     ...optionalString('closeTabError', state.closeTabError),
+    ...optionalString('videoDownloadError', state.videoDownloadError),
     ...optionalString('widgetPlacementError', state.widgetPlacementError),
     ...optionalString('fileActionError', state.fileActionError),
     ...optionalFailureMessage(download),
@@ -195,20 +197,18 @@ function normalizeBatchState(batch) {
   };
 }
 
-function optionalCloseTabState(closeTab) {
-  if (closeTab?.available !== true) {
+function optionalSiteSetting(key, setting, mode) {
+  if (setting?.available !== true) {
     return {};
   }
 
   return {
-    closeTab: {
+    [key]: {
       available: true,
-      mode: normalizeCloseTabMode(closeTab.mode ?? closeTabModes.off),
-      supported: closeTab.supported !== false,
-      ...(typeof closeTab.unsupportedMessage === 'string' && closeTab.unsupportedMessage.trim() !== '' ? {
-        unsupportedMessage: closeTab.unsupportedMessage.trim(),
-      } : {}),
-      ...(closeTab.saving === true ? { saving: true } : {}),
+      mode,
+      supported: setting.supported !== false,
+      ...optionalString('unsupportedMessage', setting.unsupportedMessage),
+      ...(setting.saving === true ? { saving: true } : {}),
     },
   };
 }

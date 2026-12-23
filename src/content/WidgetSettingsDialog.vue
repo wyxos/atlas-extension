@@ -1,7 +1,9 @@
 <script setup>
-import { ChevronDown, ExternalLink, EyeOff, Layers, LoaderCircle, RotateCcw, Settings, Timer, Trash2, X } from "@lucide/vue";
+import { Download, ExternalLink, EyeOff, Layers, LoaderCircle, RotateCcw, Settings, Timer, Trash2, X } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import ExtensionDialog from "./ExtensionDialog.vue";
+import WidgetRadioOption from "./WidgetRadioOption.vue";
+import { automaticVideoDownload, videoDownloadValues } from "../shared/asset-source-preferences.js";
 import { closeTabModes } from "../shared/close-tab-preferences.js";
 
 const props = defineProps({
@@ -10,10 +12,9 @@ const props = defineProps({
   portalTarget: { type: null, default: null },
   returnFocus: { type: null, default: null },
 });
-const emit = defineEmits(["batch-toggle", "cancel", "close-mode-change", "delete", "dismiss", "open-file", "placement-reset"]);
+const emit = defineEmits(["batch-toggle", "cancel", "close-mode-change", "delete", "dismiss", "open-file", "placement-reset", "video-download-change"]);
 const deleteButton = ref(null);
 const closeButton = ref(null);
-const closeTabExpanded = ref(true);
 const fileActionsBusy = computed(() => props.badge?.isBusy || props.badge?.isDeleting || props.badge?.isRatingSaving);
 
 const closeOptions = [
@@ -21,15 +22,15 @@ const closeOptions = [
   { label: "After download queues", shortLabel: "After queue", value: closeTabModes.afterQueue },
   { label: "After download completes", shortLabel: "On complete", value: closeTabModes.onComplete },
 ];
-const selectedCloseOption = computed(() => closeOptions.find(option => option.value === props.badge?.closeTab?.mode));
+// Same names as Video download in Desktop's browser settings.
+const videoOptions = [
+  { label: "Automatic", value: automaticVideoDownload },
+  { label: "Direct file", value: videoDownloadValues.direct },
+  { label: "yt-dlp from video URL", value: videoDownloadValues.ytDlpUrl },
+  { label: "yt-dlp from page", value: videoDownloadValues.ytDlpPage },
+];
 const closeModeError = computed(() => props.badge?.closeTabModeError || props.badge?.closeTab?.unsupportedMessage);
-const radioKeys = [" ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
-
-function guardCloseModeInput(event) {
-  if (props.badge?.closeTab?.saving && (event.type === "click" || radioKeys.includes(event.key))) {
-    event.preventDefault();
-  }
-}
+const videoDownloadError = computed(() => props.badge?.videoDownloadError || props.badge?.videoDownload?.unsupportedMessage);
 
 watch(() => props.badge?.canDeleteFile, available => {
   if (!available && props.open && deleteButton.value?.getRootNode().activeElement === deleteButton.value) {
@@ -77,40 +78,39 @@ watch(() => props.badge?.canDeleteFile, available => {
         <span>Open in Atlas</span>
       </button>
 
-      <div v-if="badge?.closeTab?.available" class="atlas-widget-close-tab">
-        <button
-          type="button"
-          class="atlas-widget-option"
-          :aria-expanded="closeTabExpanded"
-          aria-controls="atlas-widget-close-tab-options"
-          @click="closeTabExpanded = !closeTabExpanded"
-        >
+      <WidgetRadioOption
+        v-if="badge?.videoDownload?.available"
+        class="atlas-widget-video-download"
+        name="atlas-widget-video-download"
+        label="Video download"
+        group-label="How to download videos from this website"
+        :options="videoOptions"
+        :setting="badge.videoDownload"
+        @change="emit('video-download-change', $event)"
+      >
+        <template #icon>
+          <Download :size="16" aria-hidden="true" />
+        </template>
+      </WidgetRadioOption>
+      <p v-if="videoDownloadError" class="atlas-widget-option-error" role="status">
+        {{ videoDownloadError }}
+      </p>
+
+      <WidgetRadioOption
+        v-if="badge?.closeTab?.available"
+        class="atlas-widget-close-tab"
+        name="atlas-widget-close-tab"
+        label="Close tab"
+        group-label="When to close the tab"
+        expanded
+        :options="closeOptions"
+        :setting="badge.closeTab"
+        @change="emit('close-mode-change', $event)"
+      >
+        <template #icon>
           <Timer :size="16" aria-hidden="true" />
-          <span>Close tab</span>
-          <span class="atlas-widget-option-current">{{ selectedCloseOption?.shortLabel }}</span>
-          <ChevronDown class="atlas-widget-option-chevron" :size="16" aria-hidden="true" />
-        </button>
-        <div id="atlas-widget-close-tab-options" class="atlas-widget-close-tab-content" :inert="!closeTabExpanded">
-          <div class="atlas-widget-close-tab-body">
-            <div class="atlas-widget-close-tab-choices" role="radiogroup" aria-label="When to close the tab">
-              <label v-for="option in closeOptions" :key="option.value" class="atlas-widget-close-tab-choice">
-                <input
-                  type="radio"
-                  name="atlas-widget-close-tab"
-                  :value="option.value"
-                  :checked="selectedCloseOption?.value === option.value"
-                  :disabled="!badge.closeTab.supported"
-                  :aria-disabled="badge.closeTab.saving || undefined"
-                  @click="guardCloseModeInput"
-                  @keydown="guardCloseModeInput"
-                  @change="emit('close-mode-change', option.value)"
-                >
-                <span>{{ option.label }}</span>
-              </label>
-            </div>
-          </div>
-        </div>
-      </div>
+        </template>
+      </WidgetRadioOption>
       <p v-if="closeModeError" class="atlas-widget-option-error" role="status">
         {{ closeModeError }}
       </p>

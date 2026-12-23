@@ -6,6 +6,7 @@ import {
   syncDesktopRuntimePolicy,
   updateDesktopBatchProviderPreference,
   updateDesktopCloseTabMode,
+  updateDesktopVideoDownload,
 } from '../src/background/desktop-runtime-policy.js';
 import { assetSourcePreferencesKey } from '../src/shared/asset-source-preferences.js';
 import { batchProviderPreferencesKey } from '../src/content/batch-provider-preferences.js';
@@ -91,6 +92,36 @@ test('resyncs and retries one close tab mutation after a revision conflict', asy
     closeTabModes.afterQueue,
   );
   assert.equal(storage.values()[desktopConnectionStorageKey].runtimePolicyRevision, 4);
+});
+
+test('mirrors the website profile Desktop saved for a video download choice', async () => {
+  const storage = createStorage({
+    [assetSourcePreferencesKey]: { profiles: [{ domain: 'other.test' }], version: 3 },
+    [desktopConnectionStorageKey]: {
+      channel: 'dev', clientId: 'client', clientToken: 'token', runtimePolicyRevision: 2,
+    },
+  });
+  const profile = { domain: 'example.test', asset: { imageSourcePreference: 'srcset-highest', videoDownload: 'direct' } };
+  let body;
+  const save = (result) => updateDesktopVideoDownload({
+    credentials: storage.values()[desktopConnectionStorageKey],
+    siteDomain: 'example.test',
+    storage,
+    transport: { updateVideoDownload: async (_credentials, next) => { body = next; return result; } },
+    videoDownload: 'direct',
+  });
+
+  await save({ profile, revision: 3, site_domain: 'example.test' });
+  assert.deepEqual(body, { expected_revision: 2, site_domain: 'example.test', video_download: 'direct' });
+  const saved = storage.values()[assetSourcePreferencesKey];
+  assert.deepEqual(saved.domains, ['example.test', 'other.test']);
+  assert.equal(saved.profiles[0].asset.videoDownload, 'direct');
+  // The site's images must keep the source Desktop resolved for it.
+  assert.equal(saved.profiles[0].asset.imageSourcePreference, 'srcset-highest');
+  assert.equal(storage.values()[desktopConnectionStorageKey].runtimePolicyRevision, 3);
+
+  await save({ profile: null, revision: 3, site_domain: 'example.test' });
+  assert.deepEqual(storage.values()[assetSourcePreferencesKey], saved);
 });
 
 test('resyncs and retries one batch provider mutation before mirroring Desktop state', async () => {

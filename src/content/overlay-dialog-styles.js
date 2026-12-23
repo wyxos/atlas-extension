@@ -191,15 +191,15 @@ export function getOverlayDialogStyles() {
     }
     .atlas-widget-options-close:hover,
     .atlas-widget-option:hover:not(:disabled, [aria-disabled="true"], :has(input:disabled, input[aria-disabled="true"])),
-    .atlas-widget-close-tab-choice:hover:not(:has(:disabled, [aria-disabled="true"])) { background: var(--muted-hover); }
+    .atlas-widget-radio-choice:hover:not(:has(:disabled, [aria-disabled="true"])) { background: var(--muted-hover); }
     .atlas-widget-option:disabled,
     .atlas-widget-option[aria-disabled="true"],
     .atlas-widget-batch:has(input:disabled),
-    .atlas-widget-close-tab-choice:has(:disabled) { cursor: default; opacity: 0.55; }
+    .atlas-widget-radio-choice:has(:disabled) { cursor: default; opacity: 0.55; }
     [data-slot="alert-dialog-content"] button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
     .atlas-widget-option:focus-visible,
     .atlas-widget-batch:has(input:focus-visible),
-    .atlas-widget-close-tab-choice:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
+    .atlas-widget-radio-choice:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
 
     .atlas-widget-option-current {
       color: var(--muted-foreground);
@@ -207,17 +207,17 @@ export function getOverlayDialogStyles() {
       margin-inline-start: auto;
       text-align: end;
     }
-    .atlas-widget-close-tab [aria-expanded="true"] .atlas-widget-option-current { visibility: hidden; }
+    .atlas-widget-radio [aria-expanded="true"] .atlas-widget-option-current { visibility: hidden; }
     .atlas-widget-option-chevron { transform: rotate(-90deg); transition: transform 160ms ease-out; }
-    .atlas-widget-close-tab [aria-expanded="true"] .atlas-widget-option-chevron { transform: rotate(0); }
-    .atlas-widget-close-tab-choices {
+    .atlas-widget-radio [aria-expanded="true"] .atlas-widget-option-chevron { transform: rotate(0); }
+    .atlas-widget-radio-choices {
       border-inline-start: 1px solid var(--border);
       display: grid;
       gap: 1px;
       margin: 0 0 5px 17px;
       padding-inline-start: 9px;
     }
-    .atlas-widget-close-tab-choice {
+    .atlas-widget-radio-choice {
       align-items: center;
       border-radius: var(--radius);
       box-sizing: border-box;
@@ -227,18 +227,18 @@ export function getOverlayDialogStyles() {
       min-height: 33px;
       padding: 2px 8px;
     }
-    .atlas-widget-close-tab-choice:has(:checked) {
+    .atlas-widget-radio-choice:has(:checked) {
       background: color-mix(in srgb, var(--primary) 14%, var(--card));
       color: var(--secondary-foreground);
     }
-    .atlas-widget-close-tab-choice input {
+    .atlas-widget-radio-choice input {
       accent-color: var(--primary);
       flex: 0 0 15px;
       height: 15px;
       margin: 0;
       width: 15px;
     }
-    .atlas-widget-close-tab-choice input:focus-visible { outline: none; }
+    .atlas-widget-radio-choice input:focus-visible { outline: none; }
 
     .atlas-widget-batch:has(input[aria-disabled="true"]) { cursor: wait; }
     .atlas-widget-batch-copy { display: grid; flex: 1; gap: 2px; min-width: 0; }
@@ -252,13 +252,13 @@ export function getOverlayDialogStyles() {
     }
     .atlas-widget-batch input:focus-visible { outline: none; }
 
-    .atlas-widget-close-tab-content {
+    .atlas-widget-radio-content {
       display: grid;
       grid-template-rows: 1fr;
       transition: grid-template-rows 160ms ease-out, visibility 160ms;
     }
-    .atlas-widget-close-tab-content[inert] { grid-template-rows: 0fr; visibility: hidden; }
-    .atlas-widget-close-tab-body { min-height: 0; overflow: hidden; }
+    .atlas-widget-radio-content[inert] { grid-template-rows: 0fr; visibility: hidden; }
+    .atlas-widget-radio-body { min-height: 0; overflow: hidden; }
 
     .atlas-widget-option-danger { border-top: 1px solid var(--border); margin-top: 5px; padding-top: 5px; }
     .atlas-widget-option-danger .atlas-widget-option,
@@ -273,13 +273,13 @@ export function getOverlayDialogStyles() {
     @media (pointer: coarse) {
       .atlas-widget-options-close,
       .atlas-widget-option,
-      .atlas-widget-close-tab-choice { min-height: 44px; }
+      .atlas-widget-radio-choice { min-height: 44px; }
       .atlas-widget-options-close { min-width: 44px; }
     }
 
     @media (prefers-reduced-motion: reduce) {
       .atlas-widget-option-chevron { transition: none; }
-      .atlas-widget-close-tab-content { transition: none; }
+      .atlas-widget-radio-content { transition: none; }
     }
   `;
 }

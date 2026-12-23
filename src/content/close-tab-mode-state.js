@@ -63,7 +63,7 @@ export function createCloseTabModeState({
       mode = normalizeCloseTabMode(result?.mode);
     } catch (error) {
       mode = previousMode;
-      reportFailure(safeCloseTabSaveError(error));
+      reportFailure(safeSettingSaveError(error, 'close tab'));
     } finally {
       saving = false;
       onChanged();
@@ -139,7 +139,7 @@ export function createCloseTabModeState({
   };
 }
 
-export function safeCloseTabSaveError(error) {
+export function safeSettingSaveError(error, setting) {
   if (error?.code === 'DESKTOP_OFFLINE') {
     return 'Atlas Desktop is offline. The setting was not saved.';
   }
@@ -158,5 +158,5 @@ export function safeCloseTabSaveError(error) {
   if (['INVALID_RESPONSE', 'INVALID_RUNTIME_POLICY', 'STALE_RUNTIME_POLICY'].includes(error?.code)) {
     return 'Atlas Desktop returned an invalid settings response. Update both apps and try again.';
   }
-  return 'Atlas Desktop could not save the close tab setting.';
+  return `Atlas Desktop could not save the ${setting} setting.`;
 }

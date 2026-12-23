@@ -11,6 +11,7 @@ export const desktopCapabilities = Object.freeze({
   browserSessionRefresh: 'browser-session-refresh-v1',
   browserAuthenticatedDownload: 'browser-authenticated-download-v1',
   pairingName: 'pairing-name-v1',
+  videoDownload: 'video-download-v1',
   widgetPlacementReset: 'widget-placement-reset-v1',
 });
 

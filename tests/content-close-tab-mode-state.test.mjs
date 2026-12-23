@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import {
   createCloseTabModeState,
-  safeCloseTabSaveError,
+  safeSettingSaveError,
 } from '../src/content/close-tab-mode-state.js';
 import { closeTabModes, closeTabPreferencesKey } from '../src/shared/close-tab-preferences.js';
 import { desktopConnectionStorageKey } from '../src/shared/desktop-capabilities.js';
@@ -133,7 +133,7 @@ test('saves close mode in Desktop before adopting it and reverts on failure', as
   await state.setMode(closeTabModes.afterQueue);
   assert.equal(state.presentationState().mode, closeTabModes.afterQueue);
   assert.equal(state.presentationState().saving, undefined);
-  assert.equal(safeCloseTabSaveError(new Error('private detail')), 'Atlas Desktop could not save the close tab setting.');
+  assert.equal(safeSettingSaveError(new Error('private detail'), 'close tab'), 'Atlas Desktop could not save the close tab setting.');
 });
 
 test('disables close tab modes until Desktop advertises the capability', async () => {
@@ -168,15 +168,15 @@ test('disables close tab modes until Desktop advertises the capability', async (
 
 test('maps capability, response, and pairing failures to safe distinct copy', () => {
   assert.equal(
-    safeCloseTabSaveError({ code: 'DESKTOP_CAPABILITY_REQUIRED' }),
+    safeSettingSaveError({ code: 'DESKTOP_CAPABILITY_REQUIRED' }),
     'Update Atlas Desktop and confirm this extension uses the same release channel.',
   );
   assert.equal(
-    safeCloseTabSaveError({ code: 'INVALID_RESPONSE' }),
+    safeSettingSaveError({ code: 'INVALID_RESPONSE' }),
     'Atlas Desktop returned an invalid settings response. Update both apps and try again.',
   );
   assert.equal(
-    safeCloseTabSaveError({ code: 'CLIENT_REVOKED' }),
+    safeSettingSaveError({ code: 'CLIENT_REVOKED' }),
     'Pair this browser with Atlas Desktop before changing this setting.',
   );
 });

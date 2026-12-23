@@ -75,7 +75,7 @@ test('widget saves a draft with its reaction, rates independently, and resets si
   await checkDisclosureMotion(closeTab, 'closing');
   assert.ok((await closeTab.boundingBox()).height < expandedHeight);
   assert.equal(await closeTabRow.locator('.atlas-widget-option-current').textContent(), 'After queue');
-  assert.equal(await closeTab.locator('.atlas-widget-close-tab-content').getAttribute('inert'), '');
+  assert.equal(await closeTab.locator('.atlas-widget-radio-content').getAttribute('inert'), '');
   assert.equal(await queue.isVisible(), false);
   if (settings.artifactDir) {
     await page.mouse.move(4, 4);

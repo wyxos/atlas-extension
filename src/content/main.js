@@ -4,7 +4,7 @@ import { mergeReferrerCounts } from './referrer-counts.js';
 import { matchesReactionFile } from './provider-reaction.js';
 import { describeAssetElement, getCurrentAssetSourcePreferences } from './assets.js';
 import { createBatchProviderState } from './batch-provider-state.js';
-import { deleteAtlasFileViaBackground, fetchAssetStatusesViaBackground, fetchOpenReferrerCountsViaBackground, openAtlasFileViaBackground, openReferrerInTabViaBackground, rateAtlasFileViaBackground, updateBatchProviderPreferenceViaBackground, updateCloseTabModeViaBackground, updateWidgetPlacementViaBackground } from './background-api.js';
+import { deleteAtlasFileViaBackground, fetchAssetStatusesViaBackground, fetchOpenReferrerCountsViaBackground, openAtlasFileViaBackground, openReferrerInTabViaBackground, rateAtlasFileViaBackground, updateBatchProviderPreferenceViaBackground, updateCloseTabModeViaBackground, updateVideoDownloadViaBackground, updateWidgetPlacementViaBackground } from './background-api.js';
 import { decorateAssetWithMatchIdentity as decorateAssetWithMatchIdentityForRuntime, decorateReferrerWithMatchIdentity, statusMatchItemForAsset } from './asset-match-runtime.js';
 import { handleAssetShortcutEvent } from './asset-shortcuts.js';
 import { findAssetShortcutFallback } from './asset-shortcut-target.js';
@@ -20,6 +20,7 @@ import { createBadgeRatingAction } from './badge-rating-action.js';
 import { createBadgeReactionAction } from './badge-reaction-action.js';
 import { armCloseTabForReaction } from './close-tab-reactions.js';
 import { createCloseTabModeState } from './close-tab-mode-state.js';
+import { createVideoDownloadState } from './video-download-state.js';
 import { applyDownloadEvent } from './download-events.js';
 import { createAssetOverlay } from './overlay-controller.js';
 import { createOverlayRoot } from './overlay-host.js';
@@ -71,6 +72,13 @@ const closeTabMode = createCloseTabModeState({
   onChanged: updateAllAssetBadgePresentations,
   reportFailure: (message) => updateAllBadgeStates({ closeTabModeError: message }),
   saveMode: updateCloseTabModeViaBackground,
+});
+const videoDownload = createVideoDownloadState({
+  clearFailure: () => updateAllBadgeStates({ videoDownloadError: null }),
+  getPreferences: getCurrentAssetSourcePreferences,
+  onChanged: updateAllAssetBadgePresentations,
+  reportFailure: (message) => updateAllBadgeStates({ videoDownloadError: message }),
+  save: updateVideoDownloadViaBackground,
 });
 const batchProviderState = createBatchProviderState({
   getContextsById: () => batchContextsById,
@@ -135,6 +143,7 @@ function getOverlayController() {
     onCollectionDismiss: galleryRuntime.dismiss,
     onBatchToggle: handleBadgeBatchToggle,
     onCloseModeChange: handleBadgeCloseModeChange,
+    onVideoDownloadChange: videoDownload.set,
     onDismissBadge: dismissBadge,
     onDelete: badgeFileActions.handleDelete,
     onOpenFile: badgeFileActions.handleOpenFile,
@@ -265,7 +274,7 @@ function presentAssetBadge(id, asset, element, visibleRect, nextState) {
     createAssetBadgePresentation({
       asset, badgeHosts, closeTab: closeTabMode.presentationState(), element, id,
       placement: widgetPlacement.placementForCurrentSite(),
-      state: nextState, viewportPadding, visibleRect,
+      state: nextState, videoDownload: videoDownload.presentationState(asset), viewportPadding, visibleRect,
     }),
   );
 }
@@ -406,7 +415,7 @@ bindPageExclusionLifecycle({ setHiddenWidgetTypes, start: createPageContentSessi
     ({ contentInterests, galleryRuntime } = session);
   },
   stop: stopAtlasPage, browserActions, statusChecks, scheduleScan, schedulePositionUpdate,
-  batchProviderState, closeTabMode, widgetPlacement,
+  batchProviderState, closeTabMode, videoDownload, widgetPlacement,
   interests: {
     diagnostics: performanceDiagnostics,
     getInterests: () => ({

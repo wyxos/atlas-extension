@@ -6,6 +6,7 @@ import path from 'node:path';
 import { WebSocketServer } from 'ws';
 
 import { renderMockLog } from './mock-log-page.mjs';
+import { createSiteProfiles } from './site-profiles.mjs';
 
 // A local stand-in for Atlas Desktop's extension API, derived from the
 // atlas-desktop sources (not invented). Each handler cites its origin:
@@ -34,7 +35,7 @@ export const desktopCapabilities = Object.freeze([
   'extension-diagnostics-cookie-flags-v1', 'asset-status', 'reactions', 'reaction-batches', 'file-delete',
   'file-open', 'asset-match-rules', 'browser-provider-resolution-v1', 'browser-container-actions-v1',
   'browser-authenticated-download-v1', 'pairing-name-v1',
-  'asset-content-rating-v1', 'widget-placement-reset-v1',
+  'asset-content-rating-v1', 'widget-placement-reset-v1', 'video-download-v1',
 ]);
 // "save" downloads the file without writing or changing its reaction.
 const reactionTypes = new Set(['love', 'like', 'funny', 'blacklist', 'save']);
@@ -94,6 +95,9 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
   const unexpected = [];
   const positionsBySiteDomain = {};
   const modesBySiteDomain = {};
+  const siteProfiles = createSiteProfiles({ onChanged() {
+    publishFrame('runtime.policy.changed', { revision: ++policyRevision });
+  } });
   let policyRevision = 1;
   let sequence = 0;
   let nextFileId = 100;
@@ -153,7 +157,7 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
       }
       if (request.method === 'GET' && apiPath === '/v1/runtime-policy') {
         return ok(200, { revision: policyRevision, settings: { schemaVersion: 1, settings: {
-          assetSourcePreferences: { version: 3, domains: [], profiles: [] },
+          assetSourcePreferences: siteProfiles.preferences(),
           closeTabPreferences: { version: 1, modesBySiteDomain },
           overlayPlacementPreferences: { version: 1, positionsBySiteDomain },
         } } });
@@ -173,6 +177,12 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
         if (mode === 'off') delete modesBySiteDomain[site];
         else modesBySiteDomain[site] = mode;
         return ok(200, { revision: ++policyRevision, mode, site_domain: site });
+      }
+      if (request.method === 'PUT' && apiPath === '/v1/runtime-policy/video-download') {
+        const { site_domain: site, video_download: choice } = body;
+        if (body.expected_revision !== policyRevision) return fail(409, 'POLICY_REVISION_CONFLICT', 'Browser policy has changed.');
+        const profile = siteProfiles.setVideoDownload(site, choice);
+        return ok(200, { site_domain: site, profile, revision: policyRevision });
       }
       if (request.method === 'POST' && apiPath === '/v1/browser/resolve') {
         const pages = await Promise.all((body?.pages ?? []).map(async page => ({
@@ -416,6 +426,7 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
   return {
     origin, port: server.address().port, runtimeId, downloadsDir, log, files, unexpected,
     snapshot,
+    setVideoDownload: siteProfiles.setVideoDownload,
     reactions: () => log.filter(entry => entry.path === '/v1/reactions').map(entry => entry.body),
     connected: () => sockets.size ? Promise.resolve() : once(events, 'connected'),
     setOffline(value) {

@@ -33,7 +33,7 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits(["dismiss-badge", "dismiss-error", "batch-toggle", "close-mode-change", "confirm", "delete", "open-file", "placement-change", "placement-reset", "rate", "react", "reaction-confirm"]);
+const emit = defineEmits(["dismiss-badge", "dismiss-error", "batch-toggle", "close-mode-change", "confirm", "delete", "open-file", "placement-change", "placement-reset", "rate", "react", "reaction-confirm", "video-download-change"]);
 const settingsAsset = shallowRef(null);
 const settingsOpen = ref(false);
 const settingsTrigger = shallowRef(null);
@@ -120,6 +120,7 @@ async function dismissSettingsBadge() {
     @dismiss="dismissSettingsBadge"
     @open-file="$emit('open-file', { id: settingsBadge.id, ...($event === false ? { activate: false } : {}) })"
     @placement-reset="$emit('placement-reset', { id: settingsBadge.id })"
+    @video-download-change="$emit('video-download-change', $event)"
   />
   <ReferrerOpenDialog
     :portal-target="portalTarget"

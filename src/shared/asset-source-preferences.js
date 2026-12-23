@@ -8,6 +8,8 @@ export const imageSourcePreferenceValues = {
 };
 
 // How Desktop downloads a site's videos. A profile without one is automatic.
+export const automaticVideoDownload = 'auto';
+
 export const videoDownloadValues = {
   direct: 'direct',
   ytDlpPage: 'yt_dlp_page',
@@ -128,6 +130,20 @@ export async function setAssetImageSourcePreference(
   const nextPreferences = createAssetSourcePreferencesFromDomains(
     preferences.domains,
     profileOverrides,
+  );
+
+  await storage.set({ [assetSourcePreferencesKey]: nextPreferences });
+
+  return nextPreferences;
+}
+
+// Mirrors a website's settings exactly as Desktop saved them.
+export async function saveAssetSourceProfile(profile, storage = getExtensionStorage()) {
+  const { domains, profiles } = await loadAssetSourcePreferences(storage);
+  const domain = normalizeAssetSourceDomain(profile.domain);
+  const nextPreferences = createAssetSourcePreferencesFromDomains(
+    [...domains, domain],
+    [...profiles.filter((saved) => saved.domain !== domain), profile],
   );
 
   await storage.set({ [assetSourcePreferencesKey]: nextPreferences });

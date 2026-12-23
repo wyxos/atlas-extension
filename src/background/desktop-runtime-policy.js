@@ -6,6 +6,7 @@ import {
 } from './desktop-connection-state.js';
 import { saveBatchProviderPreference } from '../content/batch-provider-preferences.js';
 import { saveCloseTabModeForSiteDomain } from '../shared/close-tab-preferences.js';
+import { saveAssetSourceProfile } from '../shared/asset-source-preferences.js';
 
 export async function syncDesktopRuntimePolicy({
   credentials,
@@ -44,34 +45,13 @@ export async function updateDesktopCloseTabMode({
   storage = globalThis.chrome?.storage?.local,
   transport,
 }) {
-  let state = await loadDesktopConnectionState(storage);
-
-  if (!Number.isInteger(state.runtimePolicyRevision)) {
-    await syncDesktopRuntimePolicy({ credentials, storage, transport });
-    state = await loadDesktopConnectionState(storage);
-  }
-
-  let result;
-  try {
-    result = await transport.updateCloseTabMode(credentials, {
-      expected_revision: state.runtimePolicyRevision,
+  const result = await saveWithRevision({ credentials, storage, transport }, (revision) => (
+    transport.updateCloseTabMode(credentials, {
+      expected_revision: revision,
       mode,
       site_domain: siteDomain,
-    });
-  } catch (error) {
-    if (error?.code !== 'POLICY_REVISION_CONFLICT') {
-      throw error;
-    }
-
-    await syncDesktopRuntimePolicy({ credentials, storage, transport });
-    state = await loadDesktopConnectionState(storage);
-    result = await transport.updateCloseTabMode(credentials, {
-      expected_revision: state.runtimePolicyRevision,
-      mode,
-      site_domain: siteDomain,
-    });
-  }
-
+    })
+  ));
   const revision = normalizeRevision(result?.revision);
   await saveCloseTabModeForSiteDomain(siteDomain, result?.mode, storage);
   await patchDesktopConnectionState({ runtimePolicyRevision: revision }, storage);
@@ -83,6 +63,28 @@ export async function updateDesktopCloseTabMode({
   };
 }
 
+export async function updateDesktopVideoDownload({
+  credentials,
+  siteDomain,
+  storage = globalThis.chrome?.storage?.local,
+  transport,
+  videoDownload,
+}) {
+  const result = await saveWithRevision({ credentials, storage, transport }, (revision) => (
+    transport.updateVideoDownload(credentials, {
+      expected_revision: revision,
+      site_domain: siteDomain,
+      video_download: videoDownload,
+    })
+  ));
+  const revision = normalizeRevision(result?.revision);
+  // A site without settings has nothing to mirror.
+  if (result.profile) await saveAssetSourceProfile(result.profile, storage);
+  await patchDesktopConnectionState({ runtimePolicyRevision: revision }, storage);
+
+  return { revision, siteDomain: result.site_domain };
+}
+
 export async function updateDesktopBatchProviderPreference({
   credentials,
   enabled,
@@ -90,33 +92,13 @@ export async function updateDesktopBatchProviderPreference({
   storage = globalThis.chrome?.storage?.local,
   transport,
 }) {
-  let state = await loadDesktopConnectionState(storage);
-
-  if (!Number.isInteger(state.runtimePolicyRevision)) {
-    await syncDesktopRuntimePolicy({ credentials, storage, transport });
-    state = await loadDesktopConnectionState(storage);
-  }
-
-  let result;
-  try {
-    result = await transport.updateBatchProviderPreference(credentials, {
+  const result = await saveWithRevision({ credentials, storage, transport }, (revision) => (
+    transport.updateBatchProviderPreference(credentials, {
       enabled: enabled === true,
-      expected_revision: state.runtimePolicyRevision,
+      expected_revision: revision,
       provider,
-    });
-  } catch (error) {
-    if (error?.code !== 'POLICY_REVISION_CONFLICT') {
-      throw error;
-    }
-
-    await syncDesktopRuntimePolicy({ credentials, storage, transport });
-    state = await loadDesktopConnectionState(storage);
-    result = await transport.updateBatchProviderPreference(credentials, {
-      enabled: enabled === true,
-      expected_revision: state.runtimePolicyRevision,
-      provider,
-    });
-  }
+    })
+  ));
 
   if (result?.provider !== provider || typeof result?.enabled !== 'boolean') {
     throw createDesktopContractError(
@@ -135,6 +117,27 @@ export async function updateDesktopBatchProviderPreference({
     provider: result.provider,
     revision,
   };
+}
+
+// Desktop owns these settings. A save based on an older copy refreshes it and
+// tries once more.
+async function saveWithRevision({ credentials, storage, transport }, save) {
+  const currentRevision = async () => (await loadDesktopConnectionState(storage)).runtimePolicyRevision;
+
+  if (!Number.isInteger(await currentRevision())) {
+    await syncDesktopRuntimePolicy({ credentials, storage, transport });
+  }
+
+  try {
+    return await save(await currentRevision());
+  } catch (error) {
+    if (error?.code !== 'POLICY_REVISION_CONFLICT') {
+      throw error;
+    }
+
+    await syncDesktopRuntimePolicy({ credentials, storage, transport });
+    return save(await currentRevision());
+  }
 }
 
 function normalizeRevision(value) {

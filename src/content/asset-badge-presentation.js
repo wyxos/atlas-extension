@@ -9,6 +9,7 @@ export function createAssetBadgePresentation({
   id,
   placement,
   state,
+  videoDownload,
   viewportPadding,
   visibleRect,
 }) {
@@ -28,6 +29,7 @@ export function createAssetBadgePresentation({
   return createBadgePresentation(asset, visibleRect, viewportPadding, {
     ...(state ?? {}),
     closeTab,
+    videoDownload,
     hasCustomPlacement: placement != null,
   }, { ...resolvedPlacement, customPlacement });
 }

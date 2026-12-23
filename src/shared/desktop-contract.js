@@ -19,6 +19,7 @@ export const desktopMessageTypes = Object.freeze({
   openBrowserContainer: 'atlas-extension.desktop.open-browser-container',
   updateBatchProviderPreference: 'atlas-extension.desktop.update-batch-provider-preference',
   updateCloseTabMode: 'atlas-extension.desktop.update-close-tab-mode',
+  updateVideoDownload: 'atlas-extension.desktop.update-video-download',
   updateWidgetPlacement: 'atlas-extension.desktop.update-widget-placement',
   pair: 'atlas-extension.desktop.pair',
   reconnect: 'atlas-extension.desktop.reconnect',

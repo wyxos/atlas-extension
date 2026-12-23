@@ -30,6 +30,7 @@ export function createAssetOverlay(shadowRoot, options = {}) {
         flipCloseHeld: state.flipCloseHeld,
         onBatchToggle: options.onBatchToggle,
         onCloseModeChange: options.onCloseModeChange,
+        onVideoDownloadChange: options.onVideoDownloadChange,
         onDelete: options.onDelete,
         onDismissBadge: options.onDismissBadge,
         onOpenFile: options.onOpenFile,

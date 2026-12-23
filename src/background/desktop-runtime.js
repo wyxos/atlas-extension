@@ -24,6 +24,7 @@ import {
   syncDesktopRuntimePolicy,
   updateDesktopBatchProviderPreference,
   updateDesktopCloseTabMode,
+  updateDesktopVideoDownload,
 } from './desktop-runtime-policy.js';
 import { createDesktopTransport } from './desktop-transport.js';
 
@@ -317,6 +318,14 @@ export function createDesktopRuntime(options = {}) {
     });
   }
 
+  async function updateVideoDownload(siteDomain, videoDownload) {
+    const { credentials } = await requestContext();
+    if (!hasDesktopCapability(credentials, desktopCapabilities.videoDownload)) {
+      throw createDesktopContractError('DESKTOP_CAPABILITY_REQUIRED', 'Update Atlas Desktop to change video downloads here.', false);
+    }
+    return updateDesktopVideoDownload({ credentials, siteDomain, storage, transport, videoDownload });
+  }
+
   async function updateBatchProviderPreference(provider, enabled) {
     const { credentials } = await requestContext();
 
@@ -351,6 +360,7 @@ export function createDesktopRuntime(options = {}) {
         message.siteDomain,
         message.mode,
       ),
+      [desktopMessageTypes.updateVideoDownload]: () => updateVideoDownload(message.siteDomain, message.videoDownload),
       [desktopMessageTypes.updateWidgetPlacement]: () => updateWidgetPlacement(
         message.siteDomain,
         message.placement,
