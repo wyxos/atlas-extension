@@ -1,4 +1,5 @@
 import { deriveAssetMatchIdentity, deriveReferrerMatchIdentity } from '../shared/asset-match-identity.js';
+import { resolveVideoDownload } from '../shared/asset-source-preferences.js';
 import { createDesktopContractError } from '../shared/desktop-contract.js';
 
 export const reactionPreviewTransport = {
@@ -45,7 +46,7 @@ export function postAssetReaction({
     ...(matchIdentity ? { match_identity: matchIdentity } : {}),
     ...(referrerIdentity ? { referrer_match_identity: referrerIdentity } : {}),
     ...(downloadAction ? { download_action: downloadAction } : {}),
-    metadata: buildAssetMetadata(asset),
+    metadata: buildAssetMetadata(asset, { preferences, referrerUrl }),
     referrer_url: referrerUrl,
     ...buildRuntimeContextPayload(runtimeContext),
     source,
@@ -195,7 +196,7 @@ export function openAtlasFile({ credentials, fileId, transport }) {
   return transport.openFile(credentials, fileId);
 }
 
-function buildAssetMetadata(asset) {
+function buildAssetMetadata(asset, { preferences, referrerUrl }) {
   // Browser dimensions are hints until Desktop probes the downloaded original.
   // Keep resolution for older Desktop versions; numeric fields are additive.
   const match = typeof asset.resolution === 'string'
@@ -209,6 +210,8 @@ function buildAssetMetadata(asset) {
     Object.entries({
       asset_type: asset.type,
       network_media_kind: asset.networkMediaKind,
+      // The setting belongs to the page holding the video, not the media host.
+      video_download: asset.type === 'video' ? resolveVideoDownload(preferences, referrerUrl) : undefined,
       resolution: asset.resolution,
       ...(validDimensions ? { width, height } : {}),
       // Additive capture details (drop zone). Desktop's AssetMetadata accepts
@@ -256,7 +259,7 @@ function normalizeBatchItems(items, preferences) {
     ...(item.asset?.providerIdentity ? { provider_identity: item.asset.providerIdentity } : {}),
     ...(item.asset?.matchIdentity ? { match_identity: item.asset.matchIdentity } : {}),
     ...(item.referrerUrl ? { referrer_match_identity: deriveReferrerMatchIdentity({ referrerUrl: item.referrerUrl, preferences }) } : {}),
-    metadata: buildAssetMetadata(item.asset ?? {}),
+    metadata: buildAssetMetadata(item.asset ?? {}, { preferences, referrerUrl: item.referrerUrl }),
     referrer_url: item.referrerUrl,
     source: item.source,
   }));

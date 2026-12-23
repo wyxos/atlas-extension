@@ -281,6 +281,20 @@ test('stores per-profile matching rules without rewriting raw profile domains', 
   });
 });
 
+test('keeps a known video download choice and leaves other sites automatic', () => {
+  const { normalizeAssetSourcePreferences, resolveVideoDownload } = assetSourcePreferences;
+  const preferences = normalizeAssetSourcePreferences({
+    profiles: [
+      { domain: 'page.example.test', asset: { videoDownload: 'yt_dlp_page' } },
+      { domain: 'odd.example.test', asset: { videoDownload: 'later' } },
+    ],
+  });
+  assert.equal(resolveVideoDownload(preferences, 'https://www.page.example.test/watch'), 'yt_dlp_page');
+  assert.equal(resolveVideoDownload(preferences, 'odd.example.test'), undefined);
+  assert.equal(resolveVideoDownload(preferences, 'new.example.test'), undefined);
+  assert.equal('videoDownload' in preferences.profiles.find(({ domain }) => domain === 'odd.example.test').asset, false);
+});
+
 test('filters asset source domains by case-insensitive text', () => {
   const domains = ['deviantart.com', 'reddit.com', 'stable-diffusion.reddit.com'];
 

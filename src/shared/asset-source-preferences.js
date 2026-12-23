@@ -7,6 +7,13 @@ export const imageSourcePreferenceValues = {
   src: 'src',
 };
 
+// How Desktop downloads a site's videos. A profile without one is automatic.
+export const videoDownloadValues = {
+  direct: 'direct',
+  ytDlpPage: 'yt_dlp_page',
+  ytDlpUrl: 'yt_dlp_url',
+};
+
 export const assetMatchByValues = {
   referrer: 'referrer',
   source: 'source',
@@ -211,6 +218,10 @@ export function resolveAssetImageSourcePreference(preferences, siteDomain) {
     ?? fallbackAssetImageSourcePreference;
 }
 
+export function resolveVideoDownload(preferences, siteDomain) {
+  return getAssetSourceProfile(preferences, siteDomain)?.asset.videoDownload;
+}
+
 export function normalizeAssetSourceDomain(value) {
   if (typeof value !== 'string') {
     return null;
@@ -280,6 +291,8 @@ function normalizeAssetSourceProfile(value) {
       imageSourcePreference: normalizeImageSourcePreference(value?.asset?.imageSourcePreference)
         ?? defaultImageSourcePreferenceForDomain(domain),
       matching: normalizeAssetMatchingRule(value?.asset?.matching),
+      ...(Object.values(videoDownloadValues).includes(value?.asset?.videoDownload)
+        ? { videoDownload: value.asset.videoDownload } : {}),
     },
     domain,
     referrerCleanup: normalizeAssetMatchingRule({ cleanup: value?.referrerCleanup }).cleanup,

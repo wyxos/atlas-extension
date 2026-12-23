@@ -97,6 +97,34 @@ test('preserves batch reaction item shapes', async () => {
   }]);
 });
 
+test('sends the website video download setting with its videos only', async () => {
+  const preferences = {
+    profiles: [
+      { domain: 'example.test', asset: { videoDownload: 'direct' } },
+      { domain: 'other.test', asset: { videoDownload: 'unknown' } },
+    ],
+  };
+  const bodies = [];
+  const transport = { reaction: async (_credentials, body) => { bodies.push(body); } };
+  const video = { source: 'https://cdn.test/full/clip.vid', type: 'video' };
+  const react = (asset, referrerUrl) => postAssetReaction({
+    asset, credentials: {}, preferences, reactionType: 'love', referrerUrl, transport,
+  });
+  await react(video, 'https://www.example.test/watch');
+  await react({ source: 'https://cdn.test/a.jpg', type: 'image' }, 'https://example.test/watch');
+  await react(video, 'https://other.test/watch');
+  assert.deepEqual(bodies.map((body) => body.metadata.video_download), ['direct', undefined, undefined]);
+  assert.equal('video_download' in bodies[2].metadata, false);
+
+  let batch;
+  await postAssetReactionBatch({
+    credentials: {}, preferences, reactionType: 'love',
+    items: [{ asset: video, referrerUrl: 'https://example.test/watch' }, { asset: video, referrerUrl: 'https://other.test/watch' }],
+    transport: { reactionBatch: async (_credentials, body) => { batch = body; } },
+  });
+  assert.deepEqual(batch.items.map((item) => item.metadata.video_download), ['direct', undefined]);
+});
+
 test('forwards explicit chunk idempotency keys to the mutation transport', async () => {
   const calls = [];
   for (const idempotencyKey of ['gallery:0', 'gallery:0', 'gallery:1']) {
