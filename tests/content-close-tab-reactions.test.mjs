@@ -90,7 +90,54 @@ test('arms close intents using the page site domain and configured mode', async 
   }]);
 });
 
-test('does not arm close intents when mode is off or no download was queued', async () => {
+test('closes without waiting when every reacted file is already downloaded', async () => {
+  const downloaded = {
+    asset_url: 'https://cdn.example.test/downloaded.jpg',
+    download: { requested: false, status: 'completed', downloaded_at: '2026-12-24T08:00:00Z' },
+  };
+
+  for (const mode of [closeTabModes.afterQueue, closeTabModes.onComplete]) {
+    for (const payload of [downloaded, { items: [downloaded] }]) {
+      const intents = [];
+      await armCloseTabForReaction(payload, {
+        loadModeForSiteDomain: async () => mode,
+        locationContext: { href: 'https://example.test/post/1' },
+        reactionType: 'love',
+        sendIntent: (intent) => { intents.push(intent); },
+      });
+
+      assert.deepEqual(intents, [{
+        assetUrls: ['https://cdn.example.test/downloaded.jpg'],
+        mode,
+        siteDomain: 'example.test',
+        waitForDownloads: false,
+      }]);
+    }
+  }
+});
+
+test('a gallery with downloaded and queued files waits only for the queued ones', async () => {
+  const intents = [];
+  await armCloseTabForReaction({
+    items: [
+      { asset_url: 'https://cdn.example.test/downloaded.jpg', download: { requested: false, status: 'completed' } },
+      { asset_url: 'https://cdn.example.test/queued.jpg', download: { requested: true, status: 'queued' } },
+    ],
+  }, {
+    loadModeForSiteDomain: async () => closeTabModes.onComplete,
+    locationContext: { href: 'https://example.test/post/1' },
+    reactionType: 'love',
+    sendIntent: (intent) => { intents.push(intent); },
+  });
+
+  assert.deepEqual(intents, [{
+    assetUrls: ['https://cdn.example.test/queued.jpg'],
+    mode: closeTabModes.onComplete,
+    siteDomain: 'example.test',
+  }]);
+});
+
+test('does not arm close intents when mode is off or the file is neither queued nor downloaded', async () => {
   const intents = [];
 
   await armCloseTabForReaction({
@@ -224,7 +271,7 @@ test('a flipped reaction closes the tab after queueing on a site set to Off', as
   assert.equal(result.closeResult.closed, true);
 });
 
-test('a flipped reaction still closes nothing when no download queued on a site set to Off', async () => {
+test('a flipped reaction still closes nothing when the file is neither queued nor downloaded on a site set to Off', async () => {
   const result = await armCloseTabForReaction({
     asset_url: 'https://cdn.example.test/image.jpg',
     download: { requested: false },
@@ -235,7 +282,7 @@ test('a flipped reaction still closes nothing when no download queued on a site 
     },
     locationContext: { href: 'https://www.example.test/post/1' },
     reactionType: 'love',
-    sendIntent() { assert.fail('Nothing was queued'); },
+    sendIntent() { assert.fail('Nothing was queued or downloaded'); },
   });
 
   assert.equal(result, null);

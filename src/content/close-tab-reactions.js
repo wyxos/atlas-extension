@@ -3,6 +3,7 @@ import {
   loadCloseTabModeForSiteDomain,
   normalizeSiteDomain,
 } from '../shared/close-tab-preferences.js';
+import { isCompletedDownload } from '../shared/completed-download.js';
 import { armDownloadCloseIntentViaBackground } from './background-api.js';
 
 export async function armCloseTabForReaction(payload, {
@@ -15,10 +16,14 @@ export async function armCloseTabForReaction(payload, {
   flipCloseTab = false,
 } = {}) {
   const queuedAssetUrls = queuedAssetUrlsFromReactionPayload(payload);
-  const isBlacklistReaction = reactionType === 'blacklist';
-  const assetUrls = queuedAssetUrls.length > 0
-    ? queuedAssetUrls
-    : (isBlacklistReaction ? reactionAssetUrlsFromPayload(payload) : []);
+  // With nothing queued, a blacklist or an already downloaded file has no
+  // download to wait for, so the saved reaction alone closes the tab.
+  const nothingQueued = queuedAssetUrls.length === 0;
+  const assetUrls = nothingQueued
+    ? reactionAssetUrlsFromPayload(payload, (item) => (
+      reactionType === 'blacklist' || isCompletedDownload(item?.download)
+    ))
+    : queuedAssetUrls;
   const siteDomain = normalizeSiteDomain(locationContext?.href);
 
   if (signal?.aborted || !canAutoClose() || assetUrls.length === 0 || siteDomain === null) {
@@ -36,7 +41,7 @@ export async function armCloseTabForReaction(payload, {
     assetUrls,
     mode,
     siteDomain,
-    ...(queuedAssetUrls.length === 0 && isBlacklistReaction ? { waitForDownloads: false } : {}),
+    ...(nothingQueued ? { waitForDownloads: false } : {}),
   };
 
   const closeResult = await sendIntent(intent);
@@ -52,27 +57,17 @@ export function flippedCloseTabMode(mode) {
 }
 
 export function queuedAssetUrlsFromReactionPayload(payload) {
-  if (Array.isArray(payload?.items)) {
-    return uniqueQueuedAssetUrls(payload.items);
-  }
-
-  return uniqueQueuedAssetUrls([payload]);
+  return reactionAssetUrlsFromPayload(payload, (item) => (
+    item?.download?.requested === true
+    || item?.download?.status === 'queued'
+  ));
 }
 
-function uniqueQueuedAssetUrls(items) {
-  return [...new Set(items
-    .filter((item) => (
-      item?.download?.requested === true
-      || item?.download?.status === 'queued'
-    ))
-    .map(reactionAssetUrl)
-    .filter((assetUrl) => assetUrl !== null))];
-}
-
-function reactionAssetUrlsFromPayload(payload) {
+function reactionAssetUrlsFromPayload(payload, includes) {
   const items = Array.isArray(payload?.items) ? payload.items : [payload];
 
   return [...new Set(items
+    .filter(includes)
     .map(reactionAssetUrl)
     .filter((assetUrl) => assetUrl !== null))];
 }

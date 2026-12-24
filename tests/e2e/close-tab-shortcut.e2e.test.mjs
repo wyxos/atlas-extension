@@ -43,10 +43,21 @@ test('Alt + Ctrl flips the close tab setting and the widgets say what it will do
 
   const closed = await openFixture(atlas, '/media/mandelbrot.png');
   const closedReaction = atlas.desktop.nextReaction();
+  const downloaded = atlas.desktop.nextDownload(file => file.url.endsWith('/media/mandelbrot.png'));
   const closing = closed.waitForEvent('close');
   await closed.locator('img').click({ modifiers: ['Alt'] });
   assert.equal((await closedReaction).body.type, 'love');
   await closing;
+
+  // Downloaded but unreacted: nothing queues, and the saved reaction closes the tab.
+  (await downloaded).reaction = null;
+  const owned = await openFixture(atlas, '/media/mandelbrot.png');
+  await owned.locator('[data-atlas-asset-badge="true"] .atlas-static-progress-text').filter({ hasText: 'completed' }).waitFor();
+  const ownedReaction = atlas.desktop.nextReaction();
+  const ownedClosing = owned.waitForEvent('close');
+  await owned.locator('img').click({ modifiers: ['Alt'] });
+  assert.equal((await ownedReaction).data.download.requested, false);
+  await ownedClosing;
 
   assert.equal(kept.isClosed(), false);
   if (settings.artifactDir) await kept.screenshot({ path: `${settings.artifactDir}/close-tab-shortcut-kept.png` });
