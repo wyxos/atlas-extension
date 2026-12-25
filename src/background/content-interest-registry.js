@@ -1,14 +1,17 @@
 const contentInterestStorageKey = 'atlasContentInterestsV1';
+const persistIntervalMs = 1000;
 
 export function createContentInterestRegistry({
   clock = () => Date.now(),
   canonicalProviderPage = value => value,
+  scheduleTimeout = (callback, delay) => globalThis.setTimeout(callback, delay),
   storageArea = globalThis.chrome?.storage?.session,
 } = {}) {
   const records = new Map();
   const referrerTabIds = new Map();
   const sourceTabIds = new Map();
   let persistPending = false;
+  let persistCoolingDown = false;
 
   const ready = readStoredRecords(storageArea).then((storedRecords) => {
     for (const record of storedRecords) {
@@ -243,16 +246,27 @@ export function createContentInterestRegistry({
     return true;
   }
 
+  // Every save rewrites the list for all tabs. Save the first change at once,
+  // then group the rest of a burst, such as a gallery stepping through images.
+  // Storage has no "burst finished" event, so only a timer can bound the last
+  // save. It runs once per burst interval and never while nothing changes.
   function schedulePersist() {
-    if (persistPending) {
+    if (persistPending || typeof storageArea?.set !== 'function') {
       return;
     }
 
     persistPending = true;
-    queueMicrotask(() => {
-      persistPending = false;
-      void writeStoredRecords(storageArea, snapshot());
-    });
+    if (!persistCoolingDown) queueMicrotask(persist);
+  }
+
+  function persist() {
+    persistPending = false;
+    persistCoolingDown = true;
+    void writeStoredRecords(storageArea, snapshot());
+    scheduleTimeout(() => {
+      persistCoolingDown = false;
+      if (persistPending) persist();
+    }, persistIntervalMs);
   }
 
   return {

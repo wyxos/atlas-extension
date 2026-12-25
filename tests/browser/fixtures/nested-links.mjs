@@ -134,7 +134,7 @@ export async function nestedLinksFixture(runtimeId) {
       if (frame.type === 'browser.extension.reloaded') events.emit('reloaded', frame, socket);
     });
     if (reloadCommand) socket.send(reloadCommand);
-    socket.on('close', () => sockets.delete(socket));
+    socket.on('close', () => { sockets.delete(socket); events.emit('disconnected'); });
     events.emit('connected');
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -151,6 +151,7 @@ export async function nestedLinksFixture(runtimeId) {
     },
     release: () => events.emit('release'),
     connected: () => sockets.size ? Promise.resolve() : once(events, 'connected'),
+    disconnected: () => sockets.size ? once(events, 'disconnected') : Promise.resolve(),
     async reloadExtension(requestId, signal) {
       const previous = new Set(sockets);
       assert.ok(previous.size);

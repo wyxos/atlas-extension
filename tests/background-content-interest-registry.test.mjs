@@ -208,3 +208,70 @@ test('iframe interests coexist, survive restart, and retire by document without 
   restored.remove(1);
   assert.deepEqual(restored.matchingTabIds({ assetUrl: shared }), []);
 });
+
+test('a burst of changes saves the first one at once and groups the rest into the latest state', async () => {
+  const saves = [];
+  const timers = [];
+  const values = {};
+  const storageArea = {
+    async get() { return clone(values); },
+    async set(next) { saves.push(clone(next)); Object.assign(values, clone(next)); },
+  };
+  const registry = createContentInterestRegistry({ storageArea,
+    scheduleTimeout: (callback, delay) => timers.push({ callback, delay }) });
+  await registry.ready;
+  const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+  const saved = () => saves.at(-1).atlasContentInterestsV1;
+  const register = (tabId, sequence, name) => registry.register({ tabId, sequence, documentId: `document-${tabId}`,
+    sourceUrls: [`https://cdn.example.test/${name}.jpg`] });
+
+  register(1, 1, 'first');
+  await settle();
+  assert.equal(saves.length, 1, 'a lone change is saved immediately');
+  assert.deepEqual(saved(), registry.snapshot());
+
+  register(2, 1, 'closing');
+  for (let step = 2; step <= 20; step += 1) {
+    register(1, step, `step-${step}`);
+    registry.updateLifecycle(1, { status: 'loading' });
+    registry.updateLifecycle(1, { status: 'complete' });
+    await settle();
+  }
+  registry.remove(2);
+  await settle();
+  assert.equal(saves.length, 1, 'the burst waits for the interval');
+  assert.deepEqual(timers.map(({ delay }) => delay), [1000], 'later changes cannot postpone the save');
+
+  timers.shift().callback();
+  assert.equal(saves.length, 2);
+  assert.deepEqual(saved(), registry.snapshot());
+  const restored = createContentInterestRegistry({ storageArea });
+  await restored.ready;
+  assert.deepEqual(restored.matchingTabIds({ assetUrl: 'https://cdn.example.test/step-20.jpg' }), [1]);
+  assert.deepEqual(restored.matchingTabIds({ assetUrl: 'https://cdn.example.test/closing.jpg' }), []);
+
+  timers.shift().callback();
+  assert.equal(saves.length, 2, 'an idle registry saves nothing');
+  assert.equal(timers.length, 0, 'an idle registry leaves no timer running');
+  register(1, 21, 'later');
+  await settle();
+  assert.equal(saves.length, 3, 'a change after a quiet period is saved immediately again');
+});
+
+test('a failed save does not stop later saves', async () => {
+  const timers = [];
+  const saves = [];
+  const registry = createContentInterestRegistry({
+    scheduleTimeout: callback => timers.push(callback),
+    storageArea: {
+      async get() { return {}; },
+      async set(next) { saves.push(clone(next)); if (saves.length === 1) throw new Error('Session storage is full'); },
+    },
+  });
+  await registry.ready;
+  registry.register({ tabId: 1, documentId: 'document-1' });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  registry.register({ tabId: 2, documentId: 'document-2' });
+  timers.shift()();
+  assert.deepEqual(saves.at(-1).atlasContentInterestsV1.map(({ tabId }) => tabId), [1, 2]);
+});
