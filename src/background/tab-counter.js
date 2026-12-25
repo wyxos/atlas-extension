@@ -25,7 +25,11 @@ export function handleTabCounterSnapshotRequest({
   return openTabs.getTabCounter(tabId);
 }
 
+// `delivered` maps each tab ID to the numbers its page last received, so an
+// unchanged counter is not sent again. Remove a tab's entry whenever its page
+// may show something else; the next broadcast then sends to it as usual.
 export function broadcastTabCounterSnapshots({
+  delivered = new Map(),
   openTabs,
   tabsApi,
   tabAllowed = () => true,
@@ -37,21 +41,31 @@ export function broadcastTabCounterSnapshots({
 
   for (const windowId of uniqueIntegerValues(windowIds)) {
     for (const tabId of openTabs.getWindowTabIds(windowId)) {
-      if (!tabAllowed(tabId)) continue;
-      const snapshot = openTabs.getTabCounter(tabId);
+      const snapshot = tabAllowed(tabId) ? openTabs.getTabCounter(tabId) : null;
 
       if (snapshot === null) {
+        delivered.delete(tabId);
         continue;
       }
+
+      const numbers = JSON.stringify(snapshot);
+      if (delivered.get(tabId) === numbers) continue;
+      delivered.set(tabId, numbers);
 
       tabsApi.sendMessage(tabId, {
         payload: snapshot,
         type: tabCounterChangedMessageType,
       }, () => {
-        void globalThis.chrome?.runtime?.lastError;
+        if (!messageReceived(globalThis.chrome?.runtime?.lastError?.message)) delivered.delete(tabId);
       });
     }
   }
+}
+
+// Pages receive the counter without replying, which Chrome reports as a closed
+// port. Any other error means the page may have missed it.
+function messageReceived(error) {
+  return !error || error.includes('message port closed before a response was received');
 }
 
 function currentTabUrl(message, sender) {

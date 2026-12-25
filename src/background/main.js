@@ -35,6 +35,7 @@ import { fanoutTabMessage } from './message-fanout.js';
 import { createPageDesktopApi, isAtlasApiMessage } from './page-desktop-api.js';
 import { createPageExclusionGate, isPageSender, pageExcludedError } from './page-exclusion-gate.js';
 import { createSessionRefresh } from './session-refresh.js';
+const deliveredTabCounters = new Map();
 const openTabs = createOpenTabRegistry({ tabAllowed: (tabId, url) => pageExclusions.mayUseTab(tabId, url) });
 const pageExclusions = createPageExclusionGate({
   onBlocked: retireExcludedPage,
@@ -216,6 +217,7 @@ function handleBackgroundMessage(message, sender, sendResponse) {
   }
   if (message?.type === tabCounterSnapshotRequestType) {
     void openTabsReady.then(() => {
+      deliveredTabCounters.delete(sender?.tab?.id);
       sendResponse({
         ok: true,
         payload: handleTabCounterSnapshotRequest({ message, openTabs, sender, refreshSender: false }),
@@ -396,6 +398,7 @@ function bindOpenTabTracking() {
       });
     },
     onRemoved: tabId => {
+      deliveredTabCounters.delete(tabId);
       closeTabIntents.removeTab(tabId);
       postPreparedReactionBatch.removeTab(tabId);
       void contentInterests.ready.then(() => contentInterests.remove(tabId));
@@ -427,6 +430,7 @@ async function broadcastOpenTabCountChanges(changedUrls) {
 async function broadcastTabCounterChanges(windowIds) {
   await pageExclusions.ready;
   broadcastTabCounterSnapshots({
+    delivered: deliveredTabCounters,
     openTabs,
     tabsApi: globalThis.chrome?.tabs,
     tabAllowed: tabId => pageExclusions.mayUseTab(tabId),
