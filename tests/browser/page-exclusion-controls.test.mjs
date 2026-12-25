@@ -20,7 +20,7 @@ test('the popup captures the committed URL and Options can remove the rule', { t
   await page.addInitScript(({ url }) => {
     const listeners = new Set();
     globalThis.chrome = {
-      runtime: { sendMessage(_message, reply) { reply({ ok: true, payload: {} }); } },
+      runtime: { getManifest: () => ({ version: '1.2.3' }), sendMessage(_message, reply) { reply({ ok: true, payload: {} }); } },
       tabs: { query(_query, reply) { reply([{ id: 6, url, pendingUrl: 'https://other.example/' }]); } },
       storage: {
         onChanged: {
@@ -52,6 +52,7 @@ test('the popup captures the committed URL and Options can remove the rule', { t
   const hideImages = page.getByRole('button', { name: 'Hide image widgets on this page', exact: true });
   const showImages = page.getByRole('button', { name: 'Show image widgets on this page', exact: true });
   await byUrl.waitFor();
+  assert.equal(await page.locator('.atlas-popup__header').getByText('v1.2.3', { exact: true }).isVisible(), true);
   assert.match(await byUrl.innerText(), /media\.example\.com\/gallery\/42\?version=3#preview/);
   assert.match(await byDomain.innerText(), /example\.com/);
   assert.equal(await scan.isEnabled(), true);
