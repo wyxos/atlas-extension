@@ -30,6 +30,12 @@ body {
   line-height: 1.2;
 }
 
+.atlas-popup__version {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .atlas-popup__button {
   display: inline-flex;
   align-items: center;

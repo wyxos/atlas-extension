@@ -8,6 +8,7 @@ const popupHtml = fs.readFileSync(path.join(root, 'popup.html'), 'utf8');
 
 test('popup exposes a manual scan action', () => {
   assert.match(popupHtml, /Atlas Extension/);
+  assert.match(popupHtml, /atlas-popup-version/);
   assert.match(popupHtml, /atlas-popup-scan/);
   assert.match(popupHtml, /atlas-popup-reload/);
   assert.match(popupHtml, /atlas-popup-load-next-tabs/);

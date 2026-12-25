@@ -38,6 +38,7 @@ import { initializePageExclusions } from './page-exclusions.js';
 import { sendBackgroundRequest } from '../content/background-api.js';
 
 applyAtlasDarkTheme();
+document.querySelector('#atlas-popup-version').textContent = `v${globalThis.chrome.runtime.getManifest().version}`;
 
 const scanButton = document.querySelector('#atlas-popup-scan');
 const loadNextTabsButton = document.querySelector('#atlas-popup-load-next-tabs');
