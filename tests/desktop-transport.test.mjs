@@ -231,3 +231,16 @@ function response(data, status = 200) {
     status,
   };
 }
+
+test('canceling a download needs a Desktop that supports it', async () => {
+  const requests = [];
+  const transport = createDesktopTransport({ channel: 'dev', fetchImpl: createFetch(requests, { download: { status: 'canceled' } }) });
+  assert.throws(() => transport.cancelDownload(credentials, 42), {
+    code: 'DESKTOP_CAPABILITY_REQUIRED',
+    message: 'Update Atlas Desktop to cancel downloads from the browser.',
+  });
+  assert.equal(requests.length, 0);
+  await transport.cancelDownload({ ...credentials, capabilities: ['download-cancel-v1'] }, 42);
+  assert.match(requests[0].url, /\/v1\/files\/42\/cancel-download$/);
+  assert.equal(requests[0].options.method, 'POST');
+});

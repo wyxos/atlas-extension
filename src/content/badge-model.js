@@ -4,6 +4,7 @@ import { closeTabModes, normalizeCloseTabMode } from '../shared/close-tab-prefer
 const videoControlOffset = 48;
 const compactBadgeHeight = 50;
 const compactBadgeWidth = 40;
+const unfinishedDownloadStatuses = ['pending', 'queued', 'preparing', 'downloading', 'assembling', 'finalizing', 'paused'];
 
 export function createBadgePresentation(asset, visibleRect, viewportPadding, state = {}, options = {}) {
   const download = normalizeDownloadState(state.download);
@@ -23,6 +24,7 @@ export function createBadgePresentation(asset, visibleRect, viewportPadding, sta
     ...(state.hasCustomPlacement ? { hasCustomPlacement: true } : {}),
     activeReaction,
     batch: normalizeBatchState(state.batch),
+    ...(unfinishedDownloadStatuses.includes(download?.status) && (file?.id ?? download.file_id) !== null ? { canCancelDownload: true } : {}),
     canDeleteFile: isDownloaded && file?.id !== null,
     canOpenFile: isDownloaded && file?.id !== null,
     ...optionalSiteSetting('closeTab', state.closeTab, normalizeCloseTabMode(state.closeTab?.mode ?? closeTabModes.off)),
@@ -36,6 +38,7 @@ export function createBadgePresentation(asset, visibleRect, viewportPadding, sta
     ...optionalString('fileActionError', state.fileActionError),
     ...optionalFailureMessage(download),
     isBusy: state.isBusy === true,
+    ...(state.isCanceling === true ? { isCanceling: true } : {}),
     isDeleting: state.isDeleting === true,
     progressLabel,
     progressPercent,

@@ -10,7 +10,7 @@ export function isAtlasApiMessage(message) {
   return [
     'atlas-extension.asset-reaction-batch',
     'atlas-extension.asset-reaction', 'atlas-extension.asset-statuses', 'atlas-extension.file-delete',
-    'atlas-extension.file-content-rating',
+    'atlas-extension.file-content-rating', 'atlas-extension.download-cancel',
   ].includes(message?.type);
 }
 
@@ -62,6 +62,9 @@ export function createPageDesktopApi({ onCompletedReaction, desktopRuntime, page
     }
     if (message.type === 'atlas-extension.file-content-rating') {
       return transport.rateFile(credentials, message.fileId, message.contentRating);
+    }
+    if (message.type === 'atlas-extension.download-cancel') {
+      return transport.cancelDownload(credentials, message.fileId);
     }
     if (message.type === 'atlas-extension.asset-reaction-batch') {
       const batch = await postPreparedReactionBatch({

@@ -4,7 +4,7 @@ import { mergeReferrerCounts } from './referrer-counts.js';
 import { matchesReactionFile } from './provider-reaction.js';
 import { describeAssetElement, getCurrentAssetSourcePreferences } from './assets.js';
 import { createBatchProviderState } from './batch-provider-state.js';
-import { deleteAtlasFileViaBackground, fetchAssetStatusesViaBackground, fetchOpenReferrerCountsViaBackground, openAtlasFileViaBackground, openReferrerInTabViaBackground, rateAtlasFileViaBackground, updateBatchProviderPreferenceViaBackground, updateCloseTabModeViaBackground, updateVideoDownloadViaBackground, updateWidgetPlacementViaBackground } from './background-api.js';
+import { cancelAtlasDownloadViaBackground, deleteAtlasFileViaBackground, fetchAssetStatusesViaBackground, fetchOpenReferrerCountsViaBackground, openAtlasFileViaBackground, openReferrerInTabViaBackground, rateAtlasFileViaBackground, updateBatchProviderPreferenceViaBackground, updateCloseTabModeViaBackground, updateVideoDownloadViaBackground, updateWidgetPlacementViaBackground } from './background-api.js';
 import { decorateAssetWithMatchIdentity as decorateAssetWithMatchIdentityForRuntime, decorateReferrerWithMatchIdentity, statusMatchItemForAsset } from './asset-match-runtime.js';
 import { handleAssetShortcutEvent } from './asset-shortcuts.js';
 import { findAssetShortcutFallback } from './asset-shortcut-target.js';
@@ -120,11 +120,11 @@ const referrerOpenGuard = createReferrerOpenGuard({
   openInNewTab: (url) => void openReferrerInTabViaBackground({ url }).catch(() => showOperationError('Could not open the tab. Try again.')),
 });
 const badgeFileActions = createBadgeFileActions({
-  assetsById, badgeStatesById, deleteFile: deleteAtlasFileViaBackground,
+  assetsById, badgeStatesById, cancelDownload: cancelAtlasDownloadViaBackground, deleteFile: deleteAtlasFileViaBackground,
   forgetAssetSource: statusChecks.forgetAssetSource,
   openFile: openAtlasFileViaBackground, replaceBadgeState,
   resolveFileId: resolveStateFileId, shouldApplyResponse: shouldApplyAssetResponse,
-  updateBadgeState,
+  updateBadgeState, updateBadgeStateBySource, markSaved: statusChecks.markAssetSourceChecked,
   reportFailure: showOperationError,
 });
 const rateBadge = createBadgeRatingAction({
@@ -145,6 +145,7 @@ function getOverlayController() {
     onCloseModeChange: handleBadgeCloseModeChange,
     onVideoDownloadChange: videoDownload.set,
     onDismissBadge: dismissBadge,
+    onCancelDownload: badgeFileActions.handleCancelDownload,
     onDelete: badgeFileActions.handleDelete,
     onOpenFile: badgeFileActions.handleOpenFile,
     onPlacementChange: widgetPlacement.change,

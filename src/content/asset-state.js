@@ -19,7 +19,7 @@ export function stateForSyncedAsset(previousAsset, nextAsset, currentState, elem
 export function stateWithoutAtlasAssetStatus(currentState) {
   const nextState = {};
 
-  for (const key of ['batch', 'draftRating', 'isRatingSaving', 'isBusy', 'isDeleting', 'submittingReaction', 'reactionFailure', 'fileActionError', 'closeTabError', 'closeTabModeError', 'widgetPlacementError']) {
+  for (const key of ['batch', 'draftRating', 'isRatingSaving', 'isBusy', 'isCanceling', 'isDeleting', 'submittingReaction', 'reactionFailure', 'fileActionError', 'closeTabError', 'closeTabModeError', 'widgetPlacementError']) {
     if (currentState?.[key] !== undefined) {
       nextState[key] = currentState[key];
     }

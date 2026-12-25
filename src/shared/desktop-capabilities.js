@@ -4,6 +4,7 @@ export const desktopCapabilities = Object.freeze({
   assetContentRating: 'asset-content-rating-v1',
   batchProviderPreference: 'batch-provider-preference',
   closeTabMode: 'close-tab-mode',
+  downloadCancel: 'download-cancel-v1',
   browserProviders: 'browser-provider-resolution-v1',
   browserContainerActions: 'browser-container-actions-v1',
   backgroundTabOpen: 'background-tab-open-v1',

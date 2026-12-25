@@ -251,6 +251,32 @@ export function getOverlayStyles() {
       z-index: 1;
     }
 
+    .atlas-static-cancel {
+      align-items: center;
+      background: rgba(0, 0, 0, 0.45);
+      border: 0;
+      border-radius: 0 0 8px 0;
+      bottom: 0;
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      height: 13px;
+      justify-content: center;
+      margin: 0;
+      padding: 0;
+      pointer-events: auto;
+      position: absolute;
+      right: 0;
+      width: 24px;
+      z-index: 2;
+    }
+    .atlas-static-cancel:hover:not([aria-disabled]) { background: var(--destructive); }
+    .atlas-static-cancel[aria-disabled] { cursor: wait; }
+    @media (pointer: coarse) {
+      /* Grow the touch area below the widget, clear of the reaction buttons. */
+      .atlas-static-cancel::after { content: ""; inset: 0 0 -31px -20px; position: absolute; }
+    }
+
     ${getAssetSheetStyles()}
 
 

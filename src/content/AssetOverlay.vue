@@ -33,7 +33,7 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits(["dismiss-badge", "dismiss-error", "batch-toggle", "close-mode-change", "confirm", "delete", "open-file", "placement-change", "placement-reset", "rate", "react", "reaction-confirm", "video-download-change"]);
+const emit = defineEmits(["dismiss-badge", "dismiss-error", "batch-toggle", "cancel-download", "close-mode-change", "confirm", "delete", "open-file", "placement-change", "placement-reset", "rate", "react", "reaction-confirm", "video-download-change"]);
 const settingsAsset = shallowRef(null);
 const settingsOpen = ref(false);
 const settingsTrigger = shallowRef(null);
@@ -85,6 +85,7 @@ async function dismissSettingsBadge() {
         v-else
         :badge="badge"
         :flip-close-held="flipCloseHeld"
+        @cancel-download="$emit('cancel-download', { id: badge.id })"
         @placement-change="$emit('placement-change', { id: badge.id, ...$event })"
         @rate="$emit('rate', { id: badge.id, contentRating: $event })"
         @react="(type, options) => $emit('react', { id: badge.id, type, ...options })"
@@ -101,6 +102,7 @@ async function dismissSettingsBadge() {
         v-else
         :badge="badge"
         :flip-close-held="flipCloseHeld"
+        @cancel-download="$emit('cancel-download', { id: badge.id })"
         @placement-change="$emit('placement-change', { id: badge.id, ...$event })"
         @rate="$emit('rate', { id: badge.id, contentRating: $event })"
         @react="(type, options) => $emit('react', { id: badge.id, type, ...options })"

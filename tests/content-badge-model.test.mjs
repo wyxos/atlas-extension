@@ -217,6 +217,7 @@ test('active transfer progress takes precedence over stale downloaded timestamps
     {
       activeReaction: 'like',
       batch: null,
+      canCancelDownload: true,
       canDeleteFile: false,
       canOpenFile: false,
       download: {
@@ -439,4 +440,18 @@ test('creates compact referrer badge presentation data', () => {
     transform: 'translate(-100%, -100%)',
     width: '40px',
   });
+});
+
+test('only an unfinished download of a known file can be canceled', () => {
+  const presentation = (download, file = { id: 42 }) => createBadgePresentation(
+    { source: 'https://example.test/art.png', type: 'image' }, null, 4, { download, file },
+  );
+  for (const status of ['pending', 'queued', 'downloading', 'paused']) {
+    assert.equal(presentation({ status }).canCancelDownload, true);
+  }
+  assert.equal(presentation({ status: 'queued', file_id: 42 }, null).canCancelDownload, true);
+  assert.equal(presentation({ status: 'queued' }, null).canCancelDownload, undefined);
+  for (const status of ['completed', 'failed', 'canceled', null]) {
+    assert.equal(presentation({ status }).canCancelDownload, undefined);
+  }
 });

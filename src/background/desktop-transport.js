@@ -183,6 +183,17 @@ export function createDesktopTransport(options = {}) {
     });
   }
 
+  function cancelDownload(credentials, fileId) {
+    if (!hasDesktopCapability(credentials, desktopCapabilities.downloadCancel)) {
+      throw createDesktopContractError('DESKTOP_CAPABILITY_REQUIRED', 'Update Atlas Desktop to cancel downloads from the browser.', false);
+    }
+    return request(`/v1/files/${normalizeFileId(fileId)}/cancel-download`, {
+      credentials,
+      method: 'POST',
+      mutation: true,
+    });
+  }
+
   function openFile(credentials, fileId, requestOptions = {}) {
     requireBackgroundOpenCapability(credentials, requestOptions.activate);
     return request(`/v1/files/${normalizeFileId(fileId)}/open${requestOptions.activate === false ? '?activate=false' : ''}`, {
@@ -302,6 +313,7 @@ export function createDesktopTransport(options = {}) {
     applyAssetMatchRule,
     assetStatuses,
     baseUrl,
+    cancelDownload,
     channel,
     connectionName,
     deleteFile,

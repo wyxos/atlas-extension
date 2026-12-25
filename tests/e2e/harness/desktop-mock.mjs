@@ -5,6 +5,8 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
 
+import { delay, extensionFor, randomBasename } from './mock-files.mjs';
+import { ratings, validateReaction } from './mock-reactions.mjs';
 import { renderMockLog } from './mock-log-page.mjs';
 import { createSiteProfiles } from './site-profiles.mjs';
 
@@ -35,12 +37,8 @@ export const desktopCapabilities = Object.freeze([
   'extension-diagnostics-cookie-flags-v1', 'asset-status', 'reactions', 'reaction-batches', 'file-delete',
   'file-open', 'asset-match-rules', 'browser-provider-resolution-v1', 'browser-container-actions-v1',
   'browser-authenticated-download-v1', 'pairing-name-v1',
-  'asset-content-rating-v1', 'widget-placement-reset-v1', 'video-download-v1',
+  'asset-content-rating-v1', 'widget-placement-reset-v1', 'video-download-v1', 'download-cancel-v1',
 ]);
-// "save" downloads the file without writing or changing its reaction.
-const reactionTypes = new Set(['love', 'like', 'funny', 'blacklist', 'save']);
-const ratings = new Set(['sfw', 'sketchy', 'nsfw']);
-const downloadActions = new Set(['queue', 'skip', 'force']);
 // AssetMetadata in extension_assets.rs has no deny_unknown_fields: unknown
 // keys are accepted and dropped. The mock records both views.
 const persistedMetadataFields = ['asset_type', 'resolution', 'width', 'height'];
@@ -224,6 +222,14 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
         if (downloadRequested) void simulateDownload(file, body);
         return ok(201, data);
       }
+      if (request.method === 'POST' && apiPath === '/v1/reactions/batch') {
+        const reactions = (body?.items ?? []).map(item => ({ ...item, type: body.type, download_action: body.download_action }));
+        const error = reactions.map(validateReaction).find(Boolean);
+        if (error || !reactions.length) return fail(400, 'REACTION_BATCH_FAILED', error ?? 'A reaction batch needs items.');
+        const saved = reactions.map(item => ({ item, ...applyReaction(item) }));
+        for (const { file, item, downloadRequested } of saved) if (downloadRequested) void simulateDownload(file, item);
+        return ok(202, { items: saved.map(({ file, item, downloadRequested }) => reactionResponse(file, item, downloadRequested)) });
+      }
       const rateFile = /^\/v1\/files\/(\d+)\/content-rating$/.exec(apiPath);
       if (request.method === 'PATCH' && rateFile) {
         const file = files.get(Number(rateFile[1]));
@@ -232,6 +238,17 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
         if (!ratings.has(body?.content_rating)) return fail(400, 'INVALID_CONTENT_RATING', 'The content rating is invalid.');
         setRating(file, body.content_rating);
         return ok(200, { file: { id: file.id, ...ratingPayload(file) } });
+      }
+      // extension_assets/cancel.rs: an unfinished download stops; without a saved copy its reaction goes too.
+      const cancelDownload = /^\/v1\/files\/(\d+)\/cancel-download$/.exec(apiPath);
+      if (request.method === 'POST' && cancelDownload) {
+        const file = files.get(Number(cancelDownload[1]));
+        if (!file) return fail(404, 'FILE_NOT_FOUND', 'The Atlas file no longer exists.');
+        if (!downloadPayload(file).requested) return fail(409, 'DOWNLOAD_NOT_ACTIVE', 'This download is no longer running.');
+        if (!file.downloaded_at) file.reaction = null;
+        file.download = { ...file.download, status: 'canceled' };
+        publish('download.progress', file);
+        return ok(200, statusPayload(file));
       }
       const deleteFile = /^\/v1\/files\/(\d+)$/.exec(apiPath);
       if (request.method === 'DELETE' && deleteFile) {
@@ -268,17 +285,6 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
       events.emit('connected');
     });
   });
-
-  function validateReaction(body) {
-    if (!body || typeof body.asset_url !== 'string' || typeof body.type !== 'string') return 'The reaction request is invalid.';
-    if (!httpUrl(body.asset_url)) return 'Asset URL must use HTTP or HTTPS.';
-    if (body.referrer_url != null && !httpUrl(body.referrer_url)) return 'Referrer URL must use HTTP or HTTPS.';
-    if (!reactionTypes.has(body.type)) return 'The reaction type is not supported.';
-    if (body.content_rating !== undefined && !ratings.has(body.content_rating)) return 'The content rating is invalid.';
-    if (!downloadActions.has(body.download_action ?? 'queue')) return 'The download action is not supported.';
-    if ((body.cookies?.length ?? 0) > 300) return 'A request may contain at most 300 cookies.';
-    return null;
-  }
 
   function applyReaction(body) {
     let file = [...files.values()].find(record => record.url === body.asset_url);
@@ -354,8 +360,11 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
 
   async function simulateDownload(file, body) {
     file.transfer = transferFor(file, body.metadata);
+    const started = file.download;
+    const canceled = () => file.download.status === 'canceled' || file.download.transfer_id !== started.transfer_id;
     publish('download.queued', file);
     await delay(downloadDelayMs);
+    if (canceled()) return;
     file.download = { ...file.download, status: 'downloading', progress_percent: 50 };
     publish('download.progress', file);
     try {
@@ -368,6 +377,7 @@ export async function startDesktopMock({ runtimeId = randomBytes(12).toString('h
       const stored = path.join(downloadsDir, `${file.filename}${extension}`);
       await fs.writeFile(stored, bytes);
       await delay(downloadDelayMs);
+      if (canceled()) return void await fs.unlink(stored);
       file.downloaded_at = new Date().toISOString();
       file.stored = { path: stored, bytes: bytes.length, content_type: contentType };
       file.download = { ...file.download, status: 'completed', progress_percent: 100 };
@@ -469,30 +479,4 @@ async function readJson(request) {
 function pickHeaders(headers) {
   return Object.fromEntries(['authorization', 'x-atlas-client-id', 'idempotency-key', 'x-atlas-request-id', 'origin', 'content-type']
     .filter(name => headers[name] !== undefined).map(name => [name, headers[name]]));
-}
-
-function httpUrl(value) {
-  try {
-    const url = new URL(String(value).trim());
-    return ['http:', 'https:'].includes(url.protocol) && url.hostname !== '';
-  } catch {
-    return false;
-  }
-}
-
-function randomBasename() {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  return [...randomBytes(40)].map(byte => alphabet[byte % alphabet.length]).join('');
-}
-
-function extensionFor(contentType, url) {
-  const known = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp',
-    'image/svg+xml': '.svg', 'application/pdf': '.pdf', 'text/html': '.html', 'video/webm': '.webm', 'video/mp4': '.mp4',
-    'audio/ogg': '.ogg', 'audio/mpeg': '.mp3' };
-  const fromType = known[contentType.split(';')[0].trim()];
-  return fromType ?? (path.extname(new URL(url).pathname) || '.bin');
-}
-
-function delay(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
 }

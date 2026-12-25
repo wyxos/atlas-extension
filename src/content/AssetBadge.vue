@@ -25,7 +25,7 @@ const props = defineProps({
   flipCloseHeld: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(["placement-change", "rate", "react", "settings"]);
+const emit = defineEmits(["cancel-download", "placement-change", "rate", "react", "settings"]);
 
 const iconSize = 18;
 const metaIconSize = 14;
@@ -259,6 +259,18 @@ function handleBadgeShortcut(event) {
         {{ badge.progressLabel }}
       </div>
     </div>
+    <button
+      v-if="badge.canCancelDownload"
+      type="button"
+      class="atlas-static-cancel"
+      aria-label="Cancel download"
+      title="Cancel download"
+      :aria-disabled="badge.isCanceling || undefined"
+      @click.stop.prevent="!badge.isCanceling && emit('cancel-download')"
+    >
+      <LoaderCircle v-if="badge.isCanceling" class="atlas-static-spinner" :size="10" :stroke-width="3" aria-hidden="true" />
+      <X v-else :size="11" :stroke-width="3" aria-hidden="true" />
+    </button>
     <p
       v-if="badge.failureMessage"
       class="atlas-static-close-error"

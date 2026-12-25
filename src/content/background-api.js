@@ -137,6 +137,10 @@ export function rateAtlasFileViaBackground({ contentRating, fileId, runtime, tim
   }, { runtime, timeoutMs });
 }
 
+export function cancelAtlasDownloadViaBackground({ fileId, runtime, timeoutMs = defaultTimeoutMs }) {
+  return sendBackgroundRequest({ fileId, type: 'atlas-extension.download-cancel' }, { runtime, timeoutMs });
+}
+
 export function openAtlasFileViaBackground({
   fileId,
   activate,
