@@ -305,9 +305,11 @@ function handleBadgeReaction(event) {
   const signal = activity?.signal;
   const gallery = galleryRuntime;
   const asset = assetsById.get(event.id);
+  const batchContext = badgeStatesById.get(event.id)?.batch?.checked === true ? batchContextsById.get(event.id) : null;
   if (signal && asset) return gallery.react(
     delayed => performBadgeReaction(event, signal, gallery, delayed ? asset : null),
     JSON.stringify([event.id, event.type, asset.source, event.flipCloseTab === true]),
+    { element: elementsById.get(event.id), gallery: batchContext?.root ?? batchContext?.carousel ?? null },
   );
 }
 const performBadgeReaction = createBadgeReactionAction({

@@ -215,3 +215,60 @@ test('ending the page session drops reactions that have not started', async () =
   await active;
   assert.equal(acted, false);
 });
+
+test('repeated reactions inside a collecting gallery are ignored and the tab still closes', async () => {
+  const item = {};
+  const outside = {};
+  const gallery = { contains: element => element === item };
+  const closed = [];
+  const finishes = [];
+  let attempts = 0;
+  const runtime = createGalleryReactionRuntime({
+    getOverlay: () => ({ showError() {}, clearError() {}, showCollectionProgress() {}, clearCollectionProgress() {} }),
+    updateBadgeState() {},
+    applyAccepted() {},
+    closeAfterReaction: payload => closed.push(payload),
+  }, {
+    createOperation: () => ({
+      state: { phase: 'completed' },
+      async run() {
+        attempts += 1;
+        await new Promise(resolve => { finishes.push(resolve); });
+        if (attempts === 1) throw Object.assign(new Error('Synthetic timeout'), { code: 'DESKTOP_TIMEOUT' });
+        return { items: [] };
+      },
+      async dismiss() {},
+    }),
+  });
+  let repeats = 0;
+  const repeat = key => runtime.react(() => { repeats += 1; }, key, { element: item, gallery });
+  const settle = () => new Promise(resolve => { globalThis.setImmediate(resolve); });
+
+  const first = runtime.react(
+    () => runtime.start({ id: 'synthetic', event: { type: 'like' } }), 'slide-1', { element: item, gallery },
+  );
+  await settle();
+  await repeat('slide-2');
+  await repeat('slide-3');
+  finishes.shift()();
+  await first;
+
+  const retry = runtime.retry();
+  await settle();
+  await repeat('slide-4');
+  finishes.shift()();
+  await retry;
+  assert.equal(repeats, 0);
+  assert.equal(closed.length, 1);
+
+  // Finished galleries and media elsewhere on the page still accept reactions.
+  await repeat('slide-1');
+  assert.equal(repeats, 1);
+  let finish;
+  const other = runtime.react(() => new Promise(resolve => { finish = resolve; }), 'other', { element: outside });
+  await settle();
+  const queued = repeat('slide-1');
+  finish();
+  await Promise.all([other, queued]);
+  assert.equal(repeats, 2);
+});

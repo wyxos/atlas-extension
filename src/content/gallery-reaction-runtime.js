@@ -91,15 +91,22 @@ export function createGalleryReactionRuntime({ getOverlay, updateBadgeState, app
       drain();
     }
   }
+  // Collecting moves the page through the gallery, so a repeated shortcut lands
+  // on a different item and would queue a second reaction to the same gallery.
+  function reactsToRunningGallery(element) {
+    if (!element || lock.kind !== 'action') return false;
+    const gallery = currentAction ? currentAction.gallery : active?.gallery;
+    return gallery?.contains(element) === true;
+  }
   return {
-    react(callback, key) {
-      if (signal?.aborted) return Promise.resolve();
+    react(callback, key, { element = null, gallery = null } = {}) {
+      if (signal?.aborted || reactsToRunningGallery(element)) return Promise.resolve();
       const last = waiting.at(-1) ?? currentAction;
       if (key !== undefined && last?.key === key) return last.promise;
       let resolve;
       const promise = new Promise(complete => { resolve = complete; });
       const delayed = lock.busy || dismissing || active !== null || waiting.length > 0;
-      waiting.push({ callback, delayed, key, promise, resolve });
+      waiting.push({ callback, delayed, gallery, key, promise, resolve });
       if (active && (active.operation.state.phase !== 'completed' || active.dismissFailed)) showProgress(active.operation.state);
       drain();
       return promise;
@@ -126,6 +133,7 @@ export function createGalleryReactionRuntime({ getOverlay, updateBadgeState, app
     start(request) {
       if (signal?.aborted) return;
       active = { id: request.id, reactionType: request.event.type, flipCloseTab: request.event.flipCloseTab === true,
+        gallery: currentAction?.gallery ?? null,
         operation: createOperation(request, { acknowledge: acknowledgeGallerySegmentViaBackground }) };
       return run(active);
     },
