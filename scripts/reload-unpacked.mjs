@@ -58,13 +58,34 @@ export async function verifyReload(folder, channel, version, {
   } finally { fs.rmSync(ticket, { force: true }); }
 }
 
+// Atlas Dev reads this note when it starts and reloads the listed copies as
+// soon as they connect. It keeps the request ID, so a repeat cannot reload twice.
+export function noteMissedReload(folder, missed, { state = path.join(process.env.LOCALAPPDATA, 'AtlasBuild') } = {}) {
+  const file = path.join(state, 'missed-reload-dev.json');
+  let folders = [];
+  try { folders = JSON.parse(fs.readFileSync(file, 'utf8')).folders.filter(value => value !== folder); }
+  catch { /* There is no usable note yet. */ }
+  if (missed) folders.push(folder);
+  if (!folders.length) return fs.rmSync(file, { force: true });
+  fs.mkdirSync(state, { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ requestId: randomUUID(), folders }));
+}
+
 export async function reloadUnpacked(folder, channel, version, options) {
   const label = channel === 'stable' ? 'Stable' : 'Dev';
   try {
     await verifyReload(folder, channel, version, options);
+    if (channel === 'dev') noteMissedReload(folder, false, options);
     console.log(`${label}: reloaded and verified Atlas Extension ${version} in ${folder}.`);
     return true;
   } catch (error) {
+    if (channel === 'dev') {
+      noteMissedReload(folder, true, options);
+      const reason = error.cause?.code === 'ECONNREFUSED' ? 'Atlas Dev is closed' : error.message;
+      console.warn(`Dev: Atlas Extension ${version} in ${folder} was not reloaded (${reason}). `
+        + 'It reloads by itself the next time Atlas Dev starts.');
+      return false;
+    }
     console.warn(`${label}: automatic reload not verified (${error.message}). `
       + `In brave://extensions, click Reload for Atlas ${version} loaded from ${folder}.`);
     return false;

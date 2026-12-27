@@ -170,6 +170,9 @@ Desktop before rerunning the updater.
    the unpacked extension in Brave. Keep Developer mode enabled and pair each
    extension with its own local Desktop channel. The updater checks the running
    version when the extension reconnects. It leaves open tabs alone.
+   If Atlas Dev is closed or does not answer, the updater notes the missed Dev
+   reload in `%LOCALAPPDATA%\AtlasBuild\missed-reload-dev.json`. Atlas Dev runs it
+   once the extension connects after its next start.
 
    If the previous extension predates automatic reload, click **Reload** once
    on `brave://extensions` for each copy. The updater also shows the folder to

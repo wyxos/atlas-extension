@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { verifyReload } from '../../scripts/reload-unpacked.mjs';
+import { reloadUnpacked, verifyReload } from '../../scripts/reload-unpacked.mjs';
 
 for (const [channel, port] of [['dev', 17420], ['stable', 37420]]) {
   test(`reload targets only the ${channel} bridge and verifies its receipt`, async t => {
@@ -46,3 +46,43 @@ for (const [channel, port] of [['dev', 17420], ['stable', 37420]]) {
     }
   });
 }
+
+test('a Dev reload that Atlas Dev missed is noted until one succeeds', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-missed-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const state = path.join(root, 'AtlasBuild');
+  const note = path.join(state, 'missed-reload-dev.json');
+  const version = '4.9.0';
+  const copies = ['first', 'second', 'stable'].map(name => {
+    const folder = path.join(root, name);
+    fs.mkdirSync(folder);
+    fs.writeFileSync(path.join(folder, 'manifest.json'), JSON.stringify({ name: 'Atlas Extension', version }));
+    fs.writeFileSync(path.join(folder, 'atlas-desktop-compatibility.json'),
+      JSON.stringify({ channel: name === 'stable' ? 'stable' : 'dev' }));
+    return folder;
+  });
+  const [first, second, stable] = copies;
+  const warnings = [];
+  t.mock.method(console, 'warn', message => warnings.push(message));
+  t.mock.method(console, 'log', () => {});
+  const closed = { state, wait: async () => {}, request: async () => {
+    throw new Error('fetch failed', { cause: { code: 'ECONNREFUSED' } });
+  } };
+  const folders = () => JSON.parse(fs.readFileSync(note, 'utf8')).folders;
+
+  assert.equal(await reloadUnpacked(stable, 'stable', version, closed), false);
+  assert.equal(fs.existsSync(note), false);
+  for (const folder of [first, first, second]) await reloadUnpacked(folder, 'dev', version, closed);
+  assert.deepEqual(folders(), [first, second]);
+  assert.match(warnings.at(-1), /Atlas Dev is closed.*next time Atlas Dev starts/);
+
+  const open = folder => ({ state, request: async (_url, options) => {
+    const id = options.headers['x-atlas-reload'];
+    const { proof } = JSON.parse(fs.readFileSync(path.join(folder, `atlas-reload-${id}.json`), 'utf8'));
+    return { ok: true, json: () => ({ version, proof }) };
+  } });
+  assert.equal(await reloadUnpacked(first, 'dev', version, open(first)), true);
+  assert.deepEqual(folders(), [second]);
+  assert.equal(await reloadUnpacked(second, 'dev', version, open(second)), true);
+  assert.equal(fs.existsSync(note), false);
+});
