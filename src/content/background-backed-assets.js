@@ -1,5 +1,9 @@
 const backgroundRecoveryAncestorDepth = 5;
 const minimumBackgroundSize = 24;
+// The matching background sits in the image's own card. Stop before searching
+// a whole feed, which freezes the page when many images fade in together.
+const maximumBackgroundAncestorScale = 4;
+const maximumBackgroundCandidates = 200;
 
 export function shouldSkipAssetElement({
   element,
@@ -110,12 +114,17 @@ function isVisibleBackgroundElement(element, {
 function nearbyBackgroundCandidates(element) {
   const candidates = [];
   const seen = new Set([element]);
+  const maximumArea = areaFor(rectFor(element) ?? { width: 0, height: 0 }) * maximumBackgroundAncestorScale;
   let root = element?.parentElement;
   let depth = 0;
 
   while (root && depth < backgroundRecoveryAncestorDepth) {
+    const rootRect = rectFor(root);
+    if (rootRect && areaFor(rootRect) > maximumArea) break;
+
     collectCandidate(root, candidates, seen);
     for (const child of descendantsFor(root)) {
+      if (candidates.length >= maximumBackgroundCandidates) return candidates;
       collectCandidate(child, candidates, seen);
     }
 

@@ -65,6 +65,27 @@ test('does not recover low opacity images from low opacity background media', ()
   }
 });
 
+test('does not search a whole feed for the background of a low opacity image', () => {
+  const source = 'https://cdn.example.test/background-backed-art.jpg';
+  const { imageElement } = createBackgroundBackedImageFixture({ backgroundSource: source, imageSource: source });
+  let searches = 0;
+  imageElement.parentElement.parentElement = {
+    getBoundingClientRect: () => ({ bottom: 9000, height: 9000, left: 0, right: 1920, top: 0, width: 1920 }),
+    parentElement: null,
+    querySelectorAll: () => { searches += 1; return []; },
+    style: {},
+    tagName: 'MAIN',
+  };
+  const restoreComputedStyle = stubComputedStyles(new Map([[imageElement, visibleStyle({ opacity: '0' })]]));
+
+  try {
+    assert.equal(describeAssetElement(imageElement), null);
+    assert.equal(searches, 0);
+  } finally {
+    restoreComputedStyle();
+  }
+});
+
 function createBackgroundBackedImageFixture({
   backgroundSource,
   imageSource,

@@ -35,6 +35,7 @@ export function startContentRuntime({
     scanAssets: scanAssetsWhenReady,
     onDomRemoved,
     schedulePositionUpdate,
+    signal,
   });
 
   listenForDownloadEvents({ handleDownloadEvent, referrerBadges, signal, updateBadgeStateBySource });
@@ -113,25 +114,58 @@ const initialObserverOptions = {
   subtree: true,
 };
 
-function createAssetObserver({ scanAssets, schedulePositionUpdate, onDomRemoved }) {
+const mutationScanDelayMs = 50;
+
+// Feeds change styles and classes constantly. Group the changes so each part
+// of the page is scanned once per batch instead of once per change.
+function createAssetObserver({ scanAssets, schedulePositionUpdate, onDomRemoved, signal }) {
+  const pendingRoots = new Set();
+  let scanScheduled = false;
+
+  function queueScan(node) {
+    // Text and comments hold no media.
+    if (!node || node.nodeType > 1) return;
+    pendingRoots.add(node);
+    if (scanScheduled) return;
+    scanScheduled = true;
+    window.setTimeout(scanPendingRoots, mutationScanDelayMs);
+  }
+
+  function scanPendingRoots() {
+    scanScheduled = false;
+    const roots = [...pendingRoots].filter(root => root.isConnected !== false && !hasPendingAncestor(root));
+    pendingRoots.clear();
+    if (signal?.aborted) return;
+    for (const root of roots) scanAssets(root);
+  }
+
+  function hasPendingAncestor(node) {
+    for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+      if (pendingRoots.has(parent)) return true;
+    }
+    return false;
+  }
+
   return new MutationObserver((mutations) => {
+    let hasRemovedNodes = false;
     let shouldResyncKnownBadges = false;
 
     for (const mutation of mutations) {
       if (mutation.type === 'attributes') {
-        scanAssets(mutation.target?.parentElement ?? mutation.target);
+        queueScan(mutation.target?.parentElement ?? mutation.target);
         continue;
       }
       for (const node of mutation.addedNodes) {
-        scanAssets(node);
+        queueScan(node);
         shouldResyncKnownBadges = true;
       }
       if (mutation.removedNodes?.length > 0) {
-        onDomRemoved?.();
+        hasRemovedNodes = true;
         shouldResyncKnownBadges = true;
       }
     }
 
+    if (hasRemovedNodes) onDomRemoved?.();
     if (shouldResyncKnownBadges) {
       schedulePositionUpdate();
     }
