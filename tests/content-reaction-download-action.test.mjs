@@ -6,6 +6,7 @@ import {
   resolveCurrentReaction,
   resolveDownloadActionForReaction,
 } from '../src/content/reaction-download-action.js';
+import { reactionPrompt, reactionPromptText } from '../src/content/reaction-prompt.js';
 
 test('detects the current stored reaction state', () => {
   assert.equal(resolveCurrentReaction({ reaction: { type: 'love' } }), 'love');
@@ -96,25 +97,52 @@ test('blacklist reactions skip the re-reaction dialog for existing states', asyn
   assert.deepEqual(requests, []);
 });
 
-test('first reaction skips only a completed individual download', async () => {
-  const request = {
-    asset: { source: 'https://example.test/file.jpg' },
-    event: { type: 'like' },
-    confirmReactionUpdate: () => assert.fail('a first reaction should not prompt'),
+test('asks before reacting to a downloaded or failed file, with or without a reaction', async () => {
+  const asset = { source: 'https://example.test/file.jpg' };
+  const ask = async (currentState, choice, type = 'like') => {
+    let prompt = null;
+    const action = await resolveDownloadActionForReaction({
+      asset, currentState, event: { type },
+      confirmReactionUpdate: async request => { prompt = request; return choice; },
+    });
+    return { action, kind: prompt?.kind ?? null };
   };
   const downloaded = { downloaded_at: '2026-07-07T08:00:00Z' };
-  for (const download of [downloaded, { status: 'completed' }]) {
-    assert.equal(await resolveDownloadActionForReaction({ ...request, currentState: { download } }), 'skip');
-    assert.equal(await resolveDownloadActionForReaction({ ...request, currentState: { download, batch: { checked: true } } }), undefined);
-    for (const type of ['save', 'blacklist']) {
-      assert.equal(await resolveDownloadActionForReaction({ ...request, currentState: { download }, event: { type } }), undefined);
+  for (const [download, kind] of [[downloaded, 'downloaded'], [{ status: 'completed' }, 'downloaded'], [{ ...downloaded, status: 'failed' }, 'failed']]) {
+    for (const reaction of [null, 'love']) {
+      assert.deepEqual(await ask({ download, reaction }, 'update-only'), { action: 'skip', kind });
+      assert.deepEqual(await ask({ download, reaction }, 'redownload'), { action: 'force', kind });
+      assert.deepEqual(await ask({ download, reaction }, 'cancel'), { action: null, kind });
     }
+    for (const type of ['save', 'blacklist']) {
+      assert.deepEqual(await ask({ download }, 'cancel', type), { action: undefined, kind: null });
+    }
+    assert.deepEqual(await ask({ download, batch: { checked: true } }, 'cancel'), { action: undefined, kind: null });
   }
-  for (const status of ['queued', 'downloading', 'failed', 'canceled']) {
-    assert.equal(await resolveDownloadActionForReaction({
-      ...request, currentState: { download: { ...downloaded, status } },
-    }), undefined);
+  for (const status of ['queued', 'downloading', 'canceled']) {
+    assert.deepEqual(await ask({ download: { ...downloaded, status } }, 'cancel'), { action: undefined, kind: null });
   }
+});
+
+test('names what happened and what the download button does', () => {
+  const now = new Date('2026-12-30T12:00:00Z');
+  const text = (state, currentReaction = null) => reactionPromptText(reactionPrompt({
+    assetUrl: 'https://example.test/file.jpg', currentReaction, nextReaction: 'like', state,
+  }), now);
+  const downloaded = { status: 'completed', downloaded_at: '2026-12-29T12:00:00Z' };
+  assert.deepEqual(text({ download: downloaded }), {
+    title: 'Already downloaded', description: 'Downloaded on 29 December.', reactOnly: 'React only', download: 'Download again',
+  });
+  assert.equal(text({ download: { ...downloaded, transfer_id: 7 } }).description,
+    'Downloaded on 29 December. Downloading again replaces its entry in Downloads.');
+  assert.equal(text({ download: { ...downloaded, downloaded_at: '2025-12-29T12:00:00Z' } }).description, 'Downloaded on 29 December 2025.');
+  assert.deepEqual(text({ download: { status: 'failed', error: 'The connection was interrupted.', progress_percent: 18, resumable: true } }), {
+    title: 'Download failed', description: 'The connection was interrupted. It stopped at 18%.', reactOnly: 'React only', download: 'Resume',
+  });
+  assert.equal(text({ download: { status: 'failed', error: 'Access denied (HTTP 403)' } }).description, 'Access denied (HTTP 403).');
+  assert.equal(text({ download: { status: 'failed' } }).download, 'Restart');
+  assert.match(text({ download: downloaded }, 'love').description, /Your reaction changes from \S+ to Like\./);
+  assert.equal(text({}, 'love').download, 'React + redownload');
 });
 
 test('only restores a matching completed file when Desktop omits transfer details', () => {

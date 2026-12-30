@@ -18,8 +18,8 @@ const extensionDialogSource = fs.readFileSync(
 
 test('reaction update dialog exposes the expected choices', () => {
   assert.match(source, /ExtensionDialog/);
-  assert.match(source, /Update reaction only/);
-  assert.match(source, /React \+ redownload/);
+  assert.match(source, /text\.reactOnly/);
+  assert.match(source, /text\.download/);
   assert.match(source, /Cancel/);
 });
 

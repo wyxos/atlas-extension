@@ -1,8 +1,9 @@
 <script setup>
+import { computed } from "vue";
 import ExtensionDialog from "./ExtensionDialog.vue";
-import { reactionOptions, reactionStatusLabel } from "./reaction-options.js";
+import { reactionPromptText } from "./reaction-prompt.js";
 
-defineProps({
+const props = defineProps({
   portalTarget: {
     type: null,
     required: false,
@@ -16,21 +17,15 @@ defineProps({
 
 const emit = defineEmits(["resolve"]);
 
-function descriptionFor(request) {
-  const current = reactionStatusLabel(request?.currentReaction);
-  const next = reactionOptions.find(option => option.type === request?.nextReaction)?.label ?? "reaction";
-
-  return `The current reaction is ${current}. Change it to ${next} and choose whether to download the asset again.`;
-}
-
+const text = computed(() => reactionPromptText(props.request));
 </script>
 
 <template>
   <ExtensionDialog
     :open="request !== null"
     :portal-target="portalTarget"
-    title="Update reaction?"
-    :description="descriptionFor(request)"
+    :title="text.title"
+    :description="text.description"
     @cancel="emit('resolve', 'cancel')"
   >
     <div data-slot="alert-dialog-footer">
@@ -43,18 +38,18 @@ function descriptionFor(request) {
         Cancel
       </button>
       <button
-        data-slot="alert-dialog-action"
+        data-slot="alert-dialog-cancel"
         type="button"
         @click="emit('resolve', 'update-only')"
       >
-        Update reaction only
+        {{ text.reactOnly }}
       </button>
       <button
         data-slot="alert-dialog-action"
         type="button"
         @click="emit('resolve', 'redownload')"
       >
-        React + redownload
+        {{ text.download }}
       </button>
     </div>
   </ExtensionDialog>

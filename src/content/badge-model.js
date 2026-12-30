@@ -166,6 +166,7 @@ function normalizeDownloadState(download) {
     ...(Number.isInteger(Number(download.attempt)) ? { attempt: Number(download.attempt) } : {}),
     ...(Number.isInteger(Number(download.generation)) ? { generation: Number(download.generation) } : {}),
     ...(retryDisposition === null ? {} : { retry_disposition: retryDisposition }),
+    ...(download.resumable === true ? { resumable: true } : {}),
     ...(typeof download.retryable === 'boolean' ? { retryable: download.retryable } : {}),
     ...(normalizePositiveInteger(download.transfer_id ?? download.transferId) === null ? {} : {
       transfer_id: normalizePositiveInteger(download.transfer_id ?? download.transferId),

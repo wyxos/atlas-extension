@@ -101,7 +101,11 @@ export function createBadgeReactionAction({
       if (asset.statusSource && asset.statusSource !== savedSource) statusChecks.markAssetSourceChecked(asset.statusSource, payload);
       if (shouldApplyAssetResponse(asset, assetsById.get(event.id))) {
         updateBadgeState(event.id, {
-          ...payload, isBusy: false, reactionFailure: null, submittingReaction: null,
+          ...payload,
+          // A reaction alone leaves the failed download as it was.
+          ...(downloadAction === 'skip' && currentState.download?.status === 'failed' && payload.download?.status == null
+            ? { download: currentState.download } : {}),
+          isBusy: false, reactionFailure: null, submittingReaction: null,
         });
       }
       getOverlayController().clearError(reactionNotice);

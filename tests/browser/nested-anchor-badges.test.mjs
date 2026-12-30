@@ -191,6 +191,9 @@ test('a downloaded link changes to Like without queuing or dropping below 100%',
   const before = fixture.reactions.length;
   const reacted = fixture.nextReaction();
   await widget.getByRole('button', { name: 'Like', exact: true }).click();
+  await page.getByRole('alertdialog', { name: 'Already downloaded' }).waitFor();
+  await capture(page, 'already-downloaded-prompt');
+  await page.getByRole('alertdialog', { name: 'Already downloaded' }).getByRole('button', { name: 'React only', exact: true }).click();
   const [body] = await reacted;
   assert.equal(body.download_action, 'skip');
   assert.equal(body.type, 'like');

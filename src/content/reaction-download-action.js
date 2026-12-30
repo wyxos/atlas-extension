@@ -1,4 +1,5 @@
 import { isCompletedDownload } from '../shared/completed-download.js';
+import { reactionPrompt } from './reaction-prompt.js';
 
 export function shouldSkipDownload(state) {
   // One completed item says nothing about the rest of a gallery.
@@ -13,19 +14,16 @@ export async function resolveDownloadActionForReaction({
 }) {
   const currentReaction = resolveCurrentReaction(currentState);
 
-  // Save never changes the reaction, so there is no reaction update to confirm.
+  // Save never changes the reaction, so there is nothing to confirm.
   if (event.type === 'blacklist' || event.type === 'save') {
     return undefined;
   }
-  if (currentReaction === null) {
-    return shouldSkipDownload(currentState) ? 'skip' : undefined;
+  const prompt = reactionPrompt({ assetUrl: asset.source, currentReaction, nextReaction: event.type, state: currentState });
+  if (prompt === null) {
+    return undefined;
   }
 
-  const choice = await confirmReactionUpdate({
-    assetUrl: asset.source,
-    currentReaction,
-    nextReaction: event.type,
-  });
+  const choice = await confirmReactionUpdate(prompt);
 
   if (choice === 'update-only') {
     return 'skip';

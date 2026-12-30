@@ -56,6 +56,7 @@ test('Alt + Ctrl flips the close tab setting and the widgets say what it will do
   const ownedReaction = atlas.desktop.nextReaction();
   const ownedClosing = owned.waitForEvent('close');
   await owned.locator('img').click({ modifiers: ['Alt'] });
+  await owned.getByRole('alertdialog', { name: 'Already downloaded' }).getByRole('button', { name: 'React only', exact: true }).click();
   assert.equal((await ownedReaction).data.download.requested, false);
   await ownedClosing;
 
