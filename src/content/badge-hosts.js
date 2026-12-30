@@ -342,7 +342,8 @@ function baseHostStyle({
     top: `${Math.round(top)}px`,
     transform,
     width: `${Math.round(width)}px`,
-    zIndex: '2147483647',
+    // One below the overlay host, so widgets never cover the asset sheet.
+    zIndex: '2147483646',
   };
 }
 

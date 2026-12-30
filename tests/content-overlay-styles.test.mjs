@@ -43,10 +43,9 @@ test('styles the fallback asset trigger and responsive modal sheet', () => {
   const styles = getOverlayStyles();
 
   assert.match(styles, /\.atlas-asset-sheet-trigger[\s\S]*position: fixed/);
-  assert.match(styles, /\.atlas-asset-sheet[\s\S]*width: min\(420px, 100vw\)/);
+  assert.match(styles, /\.atlas-asset-sheet[\s\S]*width: max\(50%, min\(100%, 640px\)\)/);
   assert.match(styles, /\.atlas-asset-sheet-list[\s\S]*overflow-y: auto/);
   assert.match(styles, /\.atlas-asset-sheet-fade-leave-active/);
-  assert.match(styles, /@media \(max-width: 520px\)[\s\S]*width: 100vw/);
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(styles, /\.atlas-asset-sheet-trigger[\s\S]*border-radius: 4px/);
   assert.match(styles, /\.atlas-asset-sheet-item[\s\S]*border-radius: 4px/);

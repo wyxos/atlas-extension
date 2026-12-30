@@ -1,4 +1,5 @@
 import { getOverlayDialogStyles } from './overlay-dialog-styles.js';
+import { getAssetPayloadStyles } from './asset-payload-styles.js';
 import { getAssetSheetStyles } from './asset-sheet-styles.js';
 import { getOverlayDragStyles } from './overlay-drag-styles.js';
 import { getOverlayNoticeStyles } from './overlay-notice-styles.js';
@@ -37,7 +38,7 @@ export function getOverlayStyles() {
       position: fixed;
       transform: translate(-50%, -100%);
       width: 300px;
-      z-index: 2147483647;
+      z-index: 2147483645;
     }
 
     ${getOverlayDragStyles()}
@@ -278,6 +279,7 @@ export function getOverlayStyles() {
     }
 
     ${getAssetSheetStyles()}
+    ${getAssetPayloadStyles()}
 
 
     [data-atlas-referrer-badge] {
@@ -298,7 +300,7 @@ export function getOverlayStyles() {
       position: fixed;
       transform: translate(-100%, -100%);
       width: 40px;
-      z-index: 2147483647;
+      z-index: 2147483645;
     }
 
     [data-atlas-referrer-badge] .atlas-referrer-dismiss {

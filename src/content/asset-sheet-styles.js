@@ -21,7 +21,7 @@ export function getAssetSheetStyles() {
       position: fixed;
       right: 16px;
       transition: background 160ms ease, box-shadow 160ms ease, transform 160ms ease;
-      z-index: 2147483645;
+      z-index: 2147483644;
     }
 
     .atlas-asset-sheet-trigger:hover,
@@ -62,36 +62,42 @@ export function getAssetSheetStyles() {
       box-shadow: -20px 0 50px rgba(0, 0, 0, 0.4);
       box-sizing: border-box;
       color: var(--foreground);
+      container: atlas-asset-sheet / inline-size;
       display: flex;
       flex-direction: column;
       font: 500 14px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       height: 100%;
       max-width: 100%;
       pointer-events: auto;
-      width: min(420px, 100vw);
+      width: max(50%, min(100%, 640px));
     }
 
     .atlas-asset-sheet-header {
-      align-items: flex-start;
+      align-items: center;
       border-bottom: 1px solid var(--border);
       display: flex;
       flex: 0 0 auto;
       justify-content: space-between;
-      padding: 18px 18px 16px;
+      padding: 12px 16px;
     }
 
     .atlas-asset-sheet-header h2 {
+      align-items: center;
       color: var(--foreground);
+      display: flex;
       font-size: 17px;
       font-weight: 750;
+      gap: 8px;
       line-height: 1.25;
       margin: 0;
     }
 
-    .atlas-asset-sheet-header p {
+    .atlas-asset-sheet-total {
+      background: var(--muted);
+      border-radius: 3px;
       color: var(--muted-foreground);
       font-size: 12px;
-      margin: 4px 0 0;
+      padding: 1px 7px;
     }
 
     .atlas-asset-sheet-close {
@@ -116,15 +122,25 @@ export function getAssetSheetStyles() {
       outline-offset: 2px;
     }
 
-    .atlas-asset-sheet-list {
+    .atlas-asset-sheet-body {
       display: flex;
-      flex: 1 1 auto;
+      flex: 1 1 0;
       flex-direction: column;
-      gap: 10px;
       min-height: 0;
+    }
+
+    .atlas-asset-sheet-list {
+      border-bottom: 1px solid var(--border);
+      box-sizing: border-box;
+      color-scheme: dark;
+      display: flex;
+      flex: 0 0 auto;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 38%;
       overflow-y: auto;
       overscroll-behavior: contain;
-      padding: 14px;
+      padding: 12px;
     }
 
     .atlas-asset-sheet-item {
@@ -133,32 +149,42 @@ export function getAssetSheetStyles() {
       border-radius: 4px;
       box-sizing: border-box;
       display: grid;
-      gap: 10px;
-      grid-template-areas:
-        "preview meta"
-        "preview reactions"
-        "info info";
-      grid-template-columns: 84px minmax(0, 1fr);
-      padding: 10px;
+      flex: 0 0 auto;
+      gap: 12px;
+      grid-template-areas: "preview meta reactions";
+      grid-template-columns: 64px minmax(0, 1fr) auto;
+      padding: 8px;
+      position: relative;
+    }
+
+    .atlas-asset-sheet-item-selected {
+      border-color: var(--primary);
+      box-shadow: inset 0 0 0 1px var(--primary);
     }
 
     .atlas-asset-sheet-item-meta {
+      appearance: none;
+      background: transparent;
+      border: 0;
+      color: inherit;
+      cursor: pointer;
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      font: inherit;
+      gap: 4px;
       grid-area: meta;
+      justify-content: center;
       min-width: 0;
+      padding: 0;
+      text-align: left;
     }
 
+    /* The whole card selects its asset; the reactions stay above it. */
+    .atlas-asset-sheet-item-meta::after { border-radius: 4px; content: ""; inset: 0; position: absolute; }
+    .atlas-asset-sheet-item-meta:focus-visible { outline: none; }
+    .atlas-asset-sheet-item-meta:focus-visible::after { outline: 2px solid var(--ring); outline-offset: 1px; }
+
     .atlas-asset-sheet-failure { color: var(--content-unsafe); font-size: 12px; overflow-wrap: anywhere; }
-    .atlas-asset-request-info { grid-area: info; min-width: 0; font-size: 12px; }
-    .atlas-asset-request-info summary { cursor: pointer; color: var(--primary); }
-    .atlas-asset-request-info summary svg { vertical-align: middle; }
-    .atlas-asset-request-info p { color: var(--muted-foreground); }
-    .atlas-asset-request-info label { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
-    .atlas-asset-request-info select { background: var(--background); color: var(--foreground); border: 1px solid var(--input); padding: 4px; }
-    .atlas-asset-request-info pre { background: var(--background); padding: 8px; max-height: 300px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .atlas-asset-request-info :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
     .atlas-asset-sheet-preview {
       align-items: center;
@@ -167,11 +193,11 @@ export function getAssetSheetStyles() {
       border-radius: 3px;
       display: flex;
       grid-area: preview;
-      height: 84px;
+      height: 64px;
       justify-content: center;
       overflow: hidden;
       position: relative;
-      width: 84px;
+      width: 64px;
     }
 
     .atlas-asset-sheet-preview-media {
@@ -212,17 +238,20 @@ export function getAssetSheetStyles() {
 
     .atlas-asset-sheet-source {
       color: var(--muted-foreground);
-      font-size: 11px;
+      font-size: 12px;
+      max-width: 100%;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
     .atlas-asset-sheet-reactions {
-      display: grid;
-      gap: 8px;
+      align-items: center;
+      display: flex;
+      gap: 2px;
       grid-area: reactions;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      position: relative;
+      z-index: 1;
     }
 
     .atlas-asset-sheet-reaction {
@@ -234,8 +263,10 @@ export function getAssetSheetStyles() {
       color: var(--foreground);
       cursor: pointer;
       display: inline-flex;
-      height: 38px;
+      height: 36px;
       justify-content: center;
+      padding: 0;
+      width: 36px;
     }
 
     .atlas-asset-sheet-reaction:disabled {
@@ -268,10 +299,39 @@ export function getAssetSheetStyles() {
         bottom: 12px;
         right: 12px;
       }
+    }
 
-      .atlas-asset-sheet {
-        width: 100vw;
+    @container atlas-asset-sheet (min-width: 900px) {
+      .atlas-asset-sheet-body-many { flex-direction: row; }
+
+      .atlas-asset-sheet-body-many .atlas-asset-sheet-list {
+        border-bottom: 0;
+        border-right: 1px solid var(--border);
+        max-height: none;
+        width: 380px;
       }
+
+      .atlas-asset-sheet-body-many .atlas-asset-sheet-item {
+        gap: 4px 12px;
+        grid-template-areas: "preview meta" "preview reactions";
+        grid-template-columns: 64px minmax(0, 1fr);
+      }
+
+      .atlas-asset-sheet-body-many .atlas-asset-sheet-preview { align-self: center; }
+      .atlas-asset-sheet-body-many .atlas-asset-sheet-reactions { margin-left: -9px; }
+    }
+
+    @container atlas-asset-sheet (max-width: 480px) {
+      .atlas-asset-sheet-list { max-height: 44%; }
+
+      .atlas-asset-sheet-item {
+        gap: 4px 12px;
+        grid-template-areas: "preview meta" "reactions reactions";
+        grid-template-columns: 64px minmax(0, 1fr);
+      }
+
+      .atlas-asset-sheet-reactions { justify-content: space-around; }
+      .atlas-asset-sheet-reaction { height: 44px; width: 44px; }
     }
 
     @media (prefers-reduced-motion: reduce) {

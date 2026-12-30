@@ -11,7 +11,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { assetSourceLabel, listReactionSheetAssets } from "./asset-sheet-model.js";
 import { claimShortcutEvent, flipCloseTabOption, reactionFromBadgeShortcutEvent } from "./asset-shortcuts.js";
 import AssetSheetPreview from "./AssetSheetPreview.vue";
-import AssetRequestInfo from "./AssetRequestInfo.vue";
+import AssetPayload from "./AssetPayload.vue";
 import { reactionOptions } from "./reaction-options.js";
 
 const props = defineProps({
@@ -30,6 +30,7 @@ const props = defineProps({
 
 const emit = defineEmits(["react"]);
 const isOpen = ref(false);
+const selectedId = ref(null);
 const closeButton = ref(null);
 const sheetPanel = ref(null);
 const triggerButton = ref(null);
@@ -38,6 +39,8 @@ let originalDocumentOverflow = null;
 const uniqueAssets = computed(() => {
   return listReactionSheetAssets(props.badges);
 });
+const selectedAsset = computed(() => uniqueAssets.value.find(asset => asset.id === selectedId.value)
+  ?? uniqueAssets.value[0]);
 
 watch(() => props.collectionActive, (active) => {
   if (active && isOpen.value) closeSheet();
@@ -51,6 +54,7 @@ const assetTypes = {
 
 watch(isOpen, async (open) => {
   if (open) {
+    selectedId.value = selectedAsset.value?.id ?? null;
     lockDocumentScroll();
     await nextTick();
     closeButton.value?.focus();
@@ -184,12 +188,9 @@ function sourceLabel(asset) {
           @keydown="handleKeydown"
         >
           <header class="atlas-asset-sheet-header">
-            <div>
-              <h2 id="atlas-asset-sheet-title">
-                Recognized assets
-              </h2>
-              <p>{{ uniqueAssets.length }} available for reactions</p>
-            </div>
+            <h2 id="atlas-asset-sheet-title">
+              Recognized assets <span class="atlas-asset-sheet-total">{{ uniqueAssets.length }}</span>
+            </h2>
             <button
               ref="closeButton"
               type="button"
@@ -201,63 +202,76 @@ function sourceLabel(asset) {
             </button>
           </header>
 
-          <div class="atlas-asset-sheet-list">
-            <article
-              v-for="asset in uniqueAssets"
-              :key="asset.id"
-              class="atlas-asset-sheet-item"
-              @click="handleCardShortcut($event, asset)"
-              @contextmenu="handleCardShortcut($event, asset)"
-              @mousedown="handleCardShortcut($event, asset)"
-            >
-              <AssetSheetPreview :key="asset.source" :asset="asset" />
-              <div class="atlas-asset-sheet-item-meta">
-                <span class="atlas-asset-sheet-kind">
-                  <component
-                    :is="assetTypeFor(asset).icon"
-                    :size="18"
-                    :stroke-width="2"
-                  />
-                  {{ assetTypeFor(asset).label }}
-                  <span v-if="asset.resolutionLabel">{{ asset.resolutionLabel }}</span>
-                </span>
-                <span class="atlas-asset-sheet-source" :title="asset.source">
-                  {{ sourceLabel(asset) }}
-                </span>
-                <span v-if="asset.failureMessage" class="atlas-asset-sheet-failure" role="status">
-                  {{ asset.failureMessage }}
-                </span>
-              </div>
-
-              <div class="atlas-asset-sheet-reactions" role="group" :aria-label="`React to ${assetTypeFor(asset).label.toLowerCase()}`">
+          <div class="atlas-asset-sheet-body" :class="{ 'atlas-asset-sheet-body-many': uniqueAssets.length > 1 }">
+            <div class="atlas-asset-sheet-list">
+              <article
+                v-for="asset in uniqueAssets"
+                :key="asset.id"
+                class="atlas-asset-sheet-item"
+                :class="{ 'atlas-asset-sheet-item-selected': uniqueAssets.length > 1 && asset.id === selectedAsset.id }"
+                @click="handleCardShortcut($event, asset)"
+                @contextmenu="handleCardShortcut($event, asset)"
+                @mousedown="handleCardShortcut($event, asset)"
+              >
+                <AssetSheetPreview :key="asset.source" :asset="asset" />
                 <button
-                  v-for="reaction in reactionOptions"
-                  :key="reaction.type"
                   type="button"
-                  class="atlas-asset-sheet-reaction"
-                  :data-reaction="reaction.type"
-                  :disabled="asset.isBusy || asset.isDeleting"
-                  :aria-pressed="asset.activeReaction === reaction.type"
-                  :aria-label="reaction.label"
-                  :title="reaction.label"
-                  @click="emit('react', { id: asset.id, type: reaction.type })"
+                  class="atlas-asset-sheet-item-meta"
+                  :aria-pressed="asset.id === selectedAsset.id"
+                  @click="selectedId = asset.id"
                 >
-                  <LoaderCircle
-                    v-if="asset.submittingReaction === reaction.type"
-                    class="atlas-static-spinner"
-                    :size="18"
-                    :stroke-width="2"
-                  />
-                  <component
-                    :is="reaction.icon"
-                    v-else
-                    :size="18"
-                    :stroke-width="2"
-                  />
+                  <span class="atlas-asset-sheet-kind">
+                    <component
+                      :is="assetTypeFor(asset).icon"
+                      :size="18"
+                      :stroke-width="2"
+                    />
+                    {{ assetTypeFor(asset).label }}
+                    <span v-if="asset.resolutionLabel">{{ asset.resolutionLabel }}</span>
+                  </span>
+                  <span class="atlas-asset-sheet-source" :title="asset.source">
+                    {{ sourceLabel(asset) }}
+                  </span>
+                  <span v-if="asset.failureMessage" class="atlas-asset-sheet-failure" role="status">
+                    {{ asset.failureMessage }}
+                  </span>
                 </button>
-              </div>
-              <AssetRequestInfo v-if="inspectReaction" :asset="asset" :cancel-inspection="cancelInspection" :inspect-reaction="inspectReaction" />
-            </article>
+
+                <div class="atlas-asset-sheet-reactions" role="group" :aria-label="`React to ${assetTypeFor(asset).label.toLowerCase()}`">
+                  <button
+                    v-for="reaction in reactionOptions"
+                    :key="reaction.type"
+                    type="button"
+                    class="atlas-asset-sheet-reaction"
+                    :data-reaction="reaction.type"
+                    :disabled="asset.isBusy || asset.isDeleting"
+                    :aria-pressed="asset.activeReaction === reaction.type"
+                    :aria-label="reaction.label"
+                    :title="reaction.label"
+                    @click="emit('react', { id: asset.id, type: reaction.type })"
+                  >
+                    <LoaderCircle
+                      v-if="asset.submittingReaction === reaction.type"
+                      class="atlas-static-spinner"
+                      :size="18"
+                      :stroke-width="2"
+                    />
+                    <component
+                      :is="reaction.icon"
+                      v-else
+                      :size="18"
+                      :stroke-width="2"
+                    />
+                  </button>
+                </div>
+              </article>
+            </div>
+            <AssetPayload
+              v-if="inspectReaction && selectedAsset"
+              :asset="selectedAsset"
+              :cancel-inspection="cancelInspection"
+              :inspect-reaction="inspectReaction"
+            />
           </div>
         </section>
       </div>
