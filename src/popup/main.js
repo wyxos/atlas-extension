@@ -5,8 +5,6 @@ import {
   ClipboardPaste,
   CodeXml,
   Globe,
-  Image,
-  Images,
   Link2Off,
   Minus,
   Plus,
@@ -15,8 +13,6 @@ import {
   ScanSearch,
   Settings,
   ShieldCheck,
-  Video,
-  Volume2,
 } from '@lucide/vue';
 import './style.css';
 import { desktopConnectionStorageKey } from '../background/desktop-connection-state.js';
@@ -263,23 +259,19 @@ function renderDesktopStatus(status) {
 
 function initializeIcons() {
   const icons = {
-    'audio-widgets': Volume2,
     'copy-links': ClipboardCopy,
     decrement: Minus,
     'exclude-domain': Globe,
     'exclude-url': Link2Off,
     'include-page': ShieldCheck,
-    'image-widgets': Image,
     increment: Plus,
     'load-tabs': Rows3,
-    'media-widgets': Images,
     'open-links': ClipboardPaste,
     options: Settings,
     reload: RefreshCw,
     scan: ScanSearch,
     'test-events': Activity,
     'service-worker': CodeXml,
-    'video-widgets': Video,
   };
 
   for (const element of document.querySelectorAll('[data-atlas-popup-icon]')) {

@@ -30,42 +30,32 @@
         <span>Scan</span>
       </button>
       <section class="atlas-popup__exclusions" aria-label="Page controls">
-        <div class="atlas-popup__exclusion-actions">
-          <button id="atlas-popup-toggle-image-widgets" class="atlas-popup__button atlas-popup__button--secondary atlas-popup__exclusion-button" type="button" hidden>
-            <span data-atlas-popup-icon="image-widgets" aria-hidden="true"></span>
-            <span id="atlas-popup-image-widgets-label">Hide image widgets on this page</span>
-          </button>
-          <button id="atlas-popup-toggle-video-widgets" class="atlas-popup__button atlas-popup__button--secondary atlas-popup__exclusion-button" type="button" hidden>
-            <span data-atlas-popup-icon="video-widgets" aria-hidden="true"></span>
-            <span id="atlas-popup-video-widgets-label">Hide video widgets on this page</span>
-          </button>
-          <button id="atlas-popup-toggle-audio-widgets" class="atlas-popup__button atlas-popup__button--secondary atlas-popup__exclusion-button" type="button" hidden>
-            <span data-atlas-popup-icon="audio-widgets" aria-hidden="true"></span>
-            <span id="atlas-popup-audio-widgets-label">Hide audio widgets on this page</span>
-          </button>
-          <button id="atlas-popup-toggle-media-widgets" class="atlas-popup__button atlas-popup__button--secondary atlas-popup__exclusion-button" type="button" hidden>
-            <span data-atlas-popup-icon="media-widgets" aria-hidden="true"></span>
-            <span id="atlas-popup-media-widgets-label">Hide media widgets on this page</span>
-          </button>
-          <button id="atlas-popup-exclude-url" class="atlas-popup__button atlas-popup__button--secondary atlas-popup__exclusion-button" type="button" hidden>
-            <span data-atlas-popup-icon="exclude-url" aria-hidden="true"></span>
-            <span class="atlas-popup__button-description">
-              <span>Disable on this URL</span>
-              <span id="atlas-popup-exclude-url-target" class="atlas-popup__button-hint atlas-popup__exclusion-target"></span>
-            </span>
-          </button>
-          <button id="atlas-popup-exclude-domain" class="atlas-popup__button atlas-popup__button--secondary atlas-popup__exclusion-button" type="button" hidden>
-            <span data-atlas-popup-icon="exclude-domain" aria-hidden="true"></span>
-            <span class="atlas-popup__button-description">
-              <span>Disable on this domain</span>
-              <span id="atlas-popup-exclude-domain-target" class="atlas-popup__button-hint atlas-popup__exclusion-target"></span>
-            </span>
-          </button>
-          <button id="atlas-popup-include-page" class="atlas-popup__button atlas-popup__button--secondary atlas-popup__exclusion-button" type="button" aria-describedby="atlas-popup-page-status" hidden>
-            <span data-atlas-popup-icon="include-page" aria-hidden="true"></span>
-            <span>Re-enable Atlas</span>
-          </button>
+        <div id="atlas-popup-widget-controls" class="atlas-popup__field" role="group" aria-labelledby="atlas-popup-widget-controls-label" hidden>
+          <span id="atlas-popup-widget-controls-label" class="atlas-popup__label">Show widgets</span>
+          <div class="atlas-popup__choices atlas-popup__choices--widgets">
+            <button id="atlas-popup-toggle-all-widgets" class="atlas-popup__button atlas-popup__button--secondary atlas-popup__toggle" type="button" aria-pressed="false">All</button>
+            <button id="atlas-popup-toggle-image-widgets" class="atlas-popup__button atlas-popup__button--secondary atlas-popup__toggle" type="button" aria-pressed="false">Image</button>
+            <button id="atlas-popup-toggle-video-widgets" class="atlas-popup__button atlas-popup__button--secondary atlas-popup__toggle" type="button" aria-pressed="false">Video</button>
+            <button id="atlas-popup-toggle-audio-widgets" class="atlas-popup__button atlas-popup__button--secondary atlas-popup__toggle" type="button" aria-pressed="false">Audio</button>
+          </div>
         </div>
+        <div id="atlas-popup-disable-controls" class="atlas-popup__field" role="group" aria-labelledby="atlas-popup-disable-controls-label" hidden>
+          <span id="atlas-popup-disable-controls-label" class="atlas-popup__label">Disable Atlas</span>
+          <div class="atlas-popup__choices atlas-popup__choices--disable">
+            <button id="atlas-popup-exclude-url" class="atlas-popup__button atlas-popup__button--secondary" type="button">
+              <span data-atlas-popup-icon="exclude-url" aria-hidden="true"></span>
+              <span>This URL</span>
+            </button>
+            <button id="atlas-popup-exclude-domain" class="atlas-popup__button atlas-popup__button--secondary" type="button">
+              <span data-atlas-popup-icon="exclude-domain" aria-hidden="true"></span>
+              <span id="atlas-popup-exclude-domain-target" class="atlas-popup__choice-target"></span>
+            </button>
+          </div>
+        </div>
+        <button id="atlas-popup-include-page" class="atlas-popup__button atlas-popup__button--secondary" type="button" aria-describedby="atlas-popup-page-status" hidden>
+          <span data-atlas-popup-icon="include-page" aria-hidden="true"></span>
+          <span>Re-enable Atlas</span>
+        </button>
         <p id="atlas-popup-page-status" class="atlas-popup__status atlas-popup__page-status" role="status" aria-live="polite">Checking this tab…</p>
       </section>
       <div class="atlas-popup__tab-settings">

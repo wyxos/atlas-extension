@@ -155,27 +155,47 @@ body {
   display: grid;
 }
 
-.atlas-popup__exclusions,
-.atlas-popup__exclusion-actions {
+.atlas-popup__exclusions {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
+  gap: 12px;
   min-width: 0;
 }
 
-.atlas-popup__exclusion-actions:not(:has(button:not([hidden]))) {
+.atlas-popup__exclusions > [hidden] {
   display: none;
 }
 
-.atlas-popup__exclusion-button {
-  justify-content: flex-start;
+.atlas-popup__choices {
+  display: grid;
+  gap: 6px;
 }
 
-.atlas-popup__exclusion-button[hidden] {
-  display: none;
+.atlas-popup__choices--widgets {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.atlas-popup__exclusion-target,
+.atlas-popup__choices--disable {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.atlas-popup__choice-target {
+  overflow: hidden;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.atlas-popup__toggle {
+  color: var(--muted-foreground);
+}
+
+.atlas-popup__toggle[aria-pressed="true"] {
+  background: var(--secondary-hover);
+  border-color: var(--primary);
+  color: var(--secondary-foreground);
+}
+
 .atlas-popup__page-status {
   overflow-wrap: anywhere;
 }

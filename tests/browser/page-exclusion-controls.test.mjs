@@ -46,56 +46,58 @@ test('the popup captures the committed URL and Options can remove the rule', { t
 
   await page.goto(`${origin}/popup.html`);
   const scan = page.getByRole('button', { name: 'Scan', exact: true });
-  const byUrl = page.getByRole('button', { name: /Disable on this URL/ });
-  const byDomain = page.getByRole('button', { name: /Disable on this domain/ });
+  const byUrl = page.getByRole('button', { name: 'This URL', exact: true });
+  const byDomain = page.getByRole('button', { name: 'example.com', exact: true });
   const reenable = page.getByRole('button', { name: 'Re-enable Atlas', exact: true });
-  const hideImages = page.getByRole('button', { name: 'Hide image widgets on this page', exact: true });
-  const showImages = page.getByRole('button', { name: 'Show image widgets on this page', exact: true });
+  const widgets = page.getByRole('group', { name: 'Show widgets' });
+  // Checks every toggle, so a change to one type cannot silently change another.
+  const showing = async (...names) => {
+    for (const name of ['All', 'Image', 'Video', 'Audio']) {
+      await widgets.getByRole('button', { name, exact: true, pressed: names.includes(name) }).waitFor();
+    }
+  };
+  const toggle = name => widgets.getByRole('button', { name, exact: true });
+  const focused = locator => locator.evaluate(button => button === document.activeElement);
   await byUrl.waitFor();
   assert.equal(await page.locator('.atlas-popup__header').getByText('v1.2.3', { exact: true }).isVisible(), true);
-  assert.match(await byUrl.innerText(), /media\.example\.com\/gallery\/42\?version=3#preview/);
-  assert.match(await byDomain.innerText(), /example\.com/);
+  assert.equal(await byUrl.getAttribute('title'), url);
   assert.equal(await scan.isEnabled(), true);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= globalThis.innerWidth), true);
   assert.notEqual(await byUrl.evaluate(button => globalThis.getComputedStyle(button).transitionDuration), '0s');
 
-  await hideImages.focus();
+  await showing('All', 'Image', 'Video', 'Audio');
+  await toggle('Image').focus();
   await page.keyboard.press('Enter');
-  await showImages.waitFor();
-  assert.equal(await showImages.evaluate(button => button === document.activeElement), true);
+  await showing('Video', 'Audio');
+  assert.equal(await focused(toggle('Image')), true);
   assert.equal(await scan.isEnabled(), true);
 
-  const toggle = name => page.getByRole('button', { name: `${name} widgets on this page`, exact: true });
-  await toggle('Hide media').focus();
+  // All shows the rest when some are hidden, then hides everything.
+  await toggle('All').focus();
   await page.keyboard.press('Enter');
-  await toggle('Show media').waitFor();
-  assert.equal(await toggle('Show media').evaluate(button => button === document.activeElement), true);
-  await toggle('Show image').waitFor();
-  await toggle('Show video').click();
-  await toggle('Hide video').waitFor();
-  await toggle('Hide media').waitFor();
-  await toggle('Show image').waitFor();
-  await toggle('Hide video').click();
-  await toggle('Show audio').click();
-  await toggle('Hide audio').waitFor();
-  await toggle('Hide media').waitFor();
-  await toggle('Hide audio').click();
-  await toggle('Show media').click();
-  await toggle('Hide audio').waitFor();
-  await toggle('Hide image').waitFor();
-  await toggle('Hide video').waitFor();
-  await toggle('Hide media').click();
-  await toggle('Show media').waitFor();
+  await showing('All', 'Image', 'Video', 'Audio');
+  assert.equal(await focused(toggle('All')), true);
+  await toggle('All').click();
+  await showing();
+  await toggle('Video').click();
+  await showing('Video');
+  await toggle('Audio').click();
+  await showing('Video', 'Audio');
+  await toggle('Image').click();
+  await showing('All', 'Image', 'Video', 'Audio');
+  await toggle('All').click();
+  await showing();
 
   await byUrl.focus();
   await page.keyboard.press('Enter');
   await page.getByText(`Atlas is disabled on this URL. ${url}`).waitFor();
   assert.equal(await scan.isDisabled(), true);
-  assert.equal(await reenable.evaluate(button => button === document.activeElement), true);
+  assert.equal(await focused(reenable), true);
+  assert.equal(await widgets.isVisible(), false);
   await page.keyboard.press('Enter');
   await byUrl.waitFor();
   assert.equal(await scan.isEnabled(), true);
-  await showImages.waitFor();
+  await showing();
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   assert.equal(await byDomain.evaluate(button => globalThis.getComputedStyle(button).transitionDuration), '0s');
@@ -112,6 +114,6 @@ test('the popup captures the committed URL and Options can remove the rule', { t
   await page.getByText('Use the Atlas toolbar popup to disable Atlas on a URL or domain, or hide image, video or audio widgets on a page.').waitFor();
   await page.goto(`${origin}/popup.html`);
   await byUrl.waitFor();
-  await hideImages.waitFor();
+  await showing('All', 'Image', 'Video', 'Audio');
   assert.equal(await scan.isEnabled(), true);
 });

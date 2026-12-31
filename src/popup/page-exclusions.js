@@ -14,17 +14,16 @@ export function initializePageExclusions({ onScanAvailabilityChange }) {
   const urlButton = document.querySelector('#atlas-popup-exclude-url');
   const domainButton = document.querySelector('#atlas-popup-exclude-domain');
   const includeButton = document.querySelector('#atlas-popup-include-page');
-  // Media covers every widget type together, so its state always follows theirs.
+  const widgetControls = document.querySelector('#atlas-popup-widget-controls');
+  const disableControls = document.querySelector('#atlas-popup-disable-controls');
+  // All covers every widget type together, so its state always follows theirs.
   const widgetTypes = Object.keys(widgetExclusionScopes);
-  const widgetToggles = [...widgetTypes.map(type => [type, [type]]), ['media', widgetTypes]]
+  const widgetToggles = [...widgetTypes.map(type => [type, [type]]), ['all', widgetTypes]]
     .map(([name, types]) => ({
-      name,
       types,
       button: document.querySelector(`#atlas-popup-toggle-${name}-widgets`),
-      label: document.querySelector(`#atlas-popup-${name}-widgets-label`),
     }));
   const widgetButtons = widgetToggles.map(({ button }) => button);
-  const urlTarget = document.querySelector('#atlas-popup-exclude-url-target');
   const domainTarget = document.querySelector('#atlas-popup-exclude-domain-target');
   const status = document.querySelector('#atlas-popup-page-status');
   let url = null;
@@ -35,20 +34,16 @@ export function initializePageExclusions({ onScanAvailabilityChange }) {
   let pending = false;
   let error = '';
 
-  const areWidgetsHidden = types => {
+  const areWidgetsShown = types => {
     const hidden = getHiddenWidgetTypes(exclusions, url);
-    return types.every(type => hidden.includes(type));
+    return !types.some(type => hidden.includes(type));
   };
 
   const rendered = () => {
     const rule = findPageExclusion(exclusions, url);
-    urlButton.hidden = !ready || !url || Boolean(rule);
-    domainButton.hidden = !ready || !domain || Boolean(rule);
+    widgetControls.hidden = disableControls.hidden = !ready || !url || Boolean(rule);
     includeButton.hidden = !ready || !rule;
-    for (const { name, types, button, label } of widgetToggles) {
-      button.hidden = !ready || !url || Boolean(rule);
-      label.textContent = `${areWidgetsHidden(types) ? 'Show' : 'Hide'} ${name} widgets on this page`;
-    }
+    for (const { types, button } of widgetToggles) button.setAttribute('aria-pressed', String(areWidgetsShown(types)));
     for (const button of [urlButton, domainButton, includeButton, ...widgetButtons]) button.disabled = pending;
     onScanAvailabilityChange(ready && Boolean(url) && !rule && !pending);
     status.textContent = error || (pending ? 'Saving…' : pageStatus({ ready, url, rule }));
@@ -66,8 +61,8 @@ export function initializePageExclusions({ onScanAvailabilityChange }) {
     // does not change the meaning of the actions shown to the user.
     url = normalizeExclusionUrl(tab?.url);
     domain = getExclusionDomain(url);
-    urlTarget.textContent = url ?? '';
-    domainTarget.textContent = domain ?? '';
+    urlButton.title = url ?? '';
+    domainButton.title = domainTarget.textContent = domain ?? '';
     if (initialRevision === revision) exclusions = saved;
     ready = true;
     rendered();
@@ -81,7 +76,7 @@ export function initializePageExclusions({ onScanAvailabilityChange }) {
   includeButton.addEventListener('click', () => void changeRules([findPageExclusion(exclusions, url)], false, includeButton));
   for (const { types, button } of widgetToggles) {
     button.addEventListener('click', () => void changeRules(
-      types.map(type => ({ scope: widgetExclusionScopes[type], value: url })), !areWidgetsHidden(types), button,
+      types.map(type => ({ scope: widgetExclusionScopes[type], value: url })), areWidgetsShown(types), button,
     ));
   }
 
@@ -104,7 +99,7 @@ export function initializePageExclusions({ onScanAvailabilityChange }) {
       if (hadFocus && (document.activeElement === document.body || document.activeElement === button)) {
         const blockingRule = findPageExclusion(exclusions, url);
         const nextButton = blockingRule ? includeButton : (previousBlockingRule?.scope === 'domain' ? domainButton : urlButton);
-        ((error || widgetButtons.includes(button)) && !button.hidden ? button : nextButton).focus();
+        ((error || widgetButtons.includes(button)) && !button.closest('[hidden]') ? button : nextButton).focus();
       }
     }
   }
