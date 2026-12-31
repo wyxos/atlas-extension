@@ -17,6 +17,14 @@ export const slotSpec = {
  navigationSelector: 'button', previousLabel: 'Previous page', nextLabel: 'Next page',
  indexParameter: 'img_index', clearQuery: true, sourceMode: 'srcset-highest', mediaHosts: ['i.redd.it', 'preview.redd.it'],
 };
+export const linkSpec = {
+ kind: 'links', rootSelector: 'article', linkSelector: 'a[href*="/photo/"]', linkPath: '/status/{key}/photo/{index}',
+ imageSelector: 'img', viewerSelector: '[role="dialog"]:has([aria-roledescription="carousel"])',
+ viewerItemSelector: '[aria-roledescription="carousel"] li',
+ unsupportedSelector: ':is(video, [data-testid="videoPlayer"], [data-testid="tweetPhoto"]:not(a *)):not(div[role="link"] *)',
+ sourceMode: 'src', mediaHosts: ['pbs.twimg.com'],
+};
+export const linkImageQuery = { hosts: ['pbs.twimg.com'], pathPrefix: '/media/', replace: { name: '4096x4096' } };
 export function thumbnailProfile(url) { return { provider: 'deviantart', url, identity: null, gallery: thumbnailSpec }; }
 export function slotProfile(url) { return { provider: 'reddit', url, galleryKey: new URL(url).pathname.match(/(?:comments|gallery)\/([^/]+)/)?.[1], gallery: slotSpec }; }
 const thumbnail = options => createThumbnailGallery(thumbnailProfile(options.locationContext?.href));

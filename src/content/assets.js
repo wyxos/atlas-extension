@@ -1,4 +1,6 @@
 import { browserPageContext } from './browser-page-context.js';
+import { linkGalleryImageUrl } from './gallery/link-scope.js';
+import { applyImageQuery } from './image-query.js';
 import {
   assetSourcePreferencesKey,
   createDefaultAssetSourcePreferences,
@@ -134,41 +136,30 @@ export function getAssetResolution(element) {
 
 export function describeAssetElement(element, options = {}) {
   const type = getAssetType(element);
+  const linked = type !== null && hasAnchorAncestor(element);
+  const linkUrl = linked ? getGalleryLinkUrl(element, type) : null;
 
-  if (type === null || hasAnchorAncestor(element)) {
+  if (type === null || (linked && linkUrl === null)) {
     return null;
   }
 
-  const assetTarget = getAssetTarget(element, options);
+  return describeVisibleAsset(element, type, linked ? { linkUrl } : {}, options);
+}
 
-  if (assetTarget === null || shouldSkipAsset({
-    element,
-    source: assetTarget.source,
-    type,
-  })) {
-    return null;
-  }
+function getGalleryLinkUrl(element, type) {
+  const url = element.ownerDocument?.location?.href;
 
-  return {
-    resolution: assetTarget.resolution,
-    source: assetTarget.source,
-    type,
-  };
+  return type === 'image' && url ? linkGalleryImageUrl(browserPageContext.get(url), element) : null;
 }
 
 export function describeReferrerAssetElement(element, options = {}) {
   const type = getAssetType(element);
+  const referrerUrl = type !== null && hasAnchorAncestor(element) ? getAssetReferrerHref(element) : null;
 
-  if (type === null || !hasAnchorAncestor(element)) {
-    return null;
-  }
+  return referrerUrl === null ? null : describeVisibleAsset(element, type, { referrerUrl }, options);
+}
 
-  const referrerUrl = getAssetReferrerHref(element);
-
-  if (referrerUrl === null) {
-    return null;
-  }
-
+function describeVisibleAsset(element, type, link, options) {
   const assetTarget = getAssetTarget(element, options);
 
   if (assetTarget === null || shouldSkipAsset({
@@ -180,7 +171,7 @@ export function describeReferrerAssetElement(element, options = {}) {
   }
 
   return {
-    referrerUrl,
+    ...link,
     resolution: assetTarget.resolution,
     source: assetTarget.source,
     type,
@@ -235,7 +226,13 @@ function hasExplicitSourceProfile(preferences, site) {
   return preferences.profiles.some(profile => profile.domain === domain);
 }
 
-function describeAssetTarget(element, target) {
+function resolveImageAddress(source) {
+  return applyImageQuery(source, browserPageContext.imageQuery());
+}
+
+function describeAssetTarget(element, declaredTarget) {
+  const target = { ...declaredTarget, source: resolveImageAddress(declaredTarget.source) };
+
   return {
     resolution: getAssetTargetResolution(element, target),
     source: target.source,
@@ -491,5 +488,6 @@ function shouldSkipAsset({
   }, {
     atlasManagedOpacityElements,
     hiddenOpacityThreshold,
+    resolveSource: resolveImageAddress,
   });
 }

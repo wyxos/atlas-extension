@@ -2,11 +2,13 @@ import { readPageMetadata } from '../browser-page-context.js';
 import { resolveBrowserPagesViaBackground } from '../background-api.js';
 import { browserPageContext } from '../browser-page-context.js';
 import { createThumbnailGallery } from '../gallery/thumbnails.js';
+import { createLinkGallery } from '../gallery/links.js';
 import { createSlotGallery } from '../gallery/slots.js';
 const batchFailure = (code, message) => Object.assign(new Error(message), { code, retryable: true });
 function adapter(profile) {
   if (profile?.gallery?.kind === 'thumbnails') return createThumbnailGallery(profile);
   if (profile?.gallery?.kind === 'slots') return createSlotGallery(profile);
+  if (profile?.gallery?.kind === 'links') return createLinkGallery(profile);
   return null;
 }
 export function resolveAssetBatchContext(options = {}) {

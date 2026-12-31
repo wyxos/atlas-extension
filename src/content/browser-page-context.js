@@ -8,8 +8,9 @@ export function createBrowserPageContext({ resolve = resolveBrowserPagesViaBackg
   let pending = null;
   let generation = 0;
   let epoch = 0;
+  let imageQuery = null;
   function invalidate({ providerChanged = true } = {}) {
-    if (providerChanged) epoch += 1;
+    if (providerChanged) { epoch += 1; imageQuery = null; }
     generation += 1; current = null; observed = null; pending = null;
   }
   function get(url) { return current?.url === url ? current : null; }
@@ -30,6 +31,7 @@ export function createBrowserPageContext({ resolve = resolveBrowserPagesViaBackg
         // Recheck the DOM observation: metadata may change during navigation.
         if (JSON.stringify({ url, metadata: readPageMetadata(documentContext) }) !== key) { observed = null; return; }
         current = Object.freeze(resolved);
+        imageQuery = resolved.imageQuery ?? null;
         changed();
       } catch {
         // Offline/older Desktop retains generic capture. Retry only after an
@@ -48,7 +50,9 @@ export function createBrowserPageContext({ resolve = resolveBrowserPagesViaBackg
     return observed !== null && pending === null;
   }
 
-  return { get, invalidate, refresh, token: () => epoch, waitForImagePolicy };
+  // Kept while the next page resolves, so an open image keeps its address when
+  // a viewer changes the page's path.
+  return { get, imageQuery: () => imageQuery, invalidate, refresh, token: () => epoch, waitForImagePolicy };
 }
 
 function containsControl(value) {

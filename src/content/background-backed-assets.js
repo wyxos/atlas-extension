@@ -12,6 +12,7 @@ export function shouldSkipAssetElement({
 }, {
   atlasManagedOpacityElements,
   hiddenOpacityThreshold,
+  resolveSource,
 } = {}) {
   const hiddenReason = hiddenAssetElementReason(element, {
     atlasManagedOpacityElements,
@@ -28,11 +29,13 @@ export function shouldSkipAssetElement({
 
   return !hasVisibleBackgroundBackingImage(element, source, {
     hiddenOpacityThreshold,
+    resolveSource,
   });
 }
 
 function hasVisibleBackgroundBackingImage(element, source, {
   hiddenOpacityThreshold,
+  resolveSource = (value) => value,
 }) {
   const normalizedSource = normalizeSource(source, element);
 
@@ -50,7 +53,8 @@ function hasVisibleBackgroundBackingImage(element, source, {
       candidate,
     );
 
-    if (backgroundSource === normalizedSource && rectsAlign(element, candidate)) {
+    // The image's source can already name a larger version than the page shows.
+    if (backgroundSource !== null && resolveSource(backgroundSource) === normalizedSource && rectsAlign(element, candidate)) {
       return true;
     }
   }

@@ -14,9 +14,11 @@ Desktop providers and receive generic browser capture.
 
 The descriptor uses schemaVersion 1 and a bounded list of rules. Rules match host
 names and a pathname pattern. They can supply a canonical page key, a metadata UUID
-identity, referrer preservation, an image-source preference and one of two fixed
-gallery layouts: thumbnails or slots. The authoritative typed schema and limits
-are in Desktop's provider_host/browser.rs. Descriptors contain data only: no
+identity, referrer preservation, an image-source preference, replacement values for
+an image address's query, such as its size, and one of three fixed gallery layouts:
+thumbnails, slots or links. A links gallery is an item whose images each sit inside
+their own link. The authoritative typed schema and limits
+are in Desktop's provider_host/browser.rs and browser_gallery.rs. Descriptors contain data only: no
 JavaScript, action sequences, expressions or arbitrary browser commands.
 
 Desktop resolves matching rules; the extension receives only the resulting page
@@ -34,7 +36,7 @@ the document HTML, form values or cookies. Existing authenticated capture and
 download flows retain their own contracts.
 
 A result contains the original URL, canonicalPage, provider, profileVersion,
-identity, gallery, galleryKey, imageSource and preserveReferrer. Unmatched pages
+identity, gallery, galleryKey, imageSource, imageQuery and preserveReferrer. Unmatched pages
 receive generic capture. Disabled or missing dependencies suppress the provider.
 Overlapping installed providers fail resolution instead of selecting an arbitrary
 provider. Desktop uses only descriptors from verified active packages.

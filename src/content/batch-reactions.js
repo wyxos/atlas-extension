@@ -60,7 +60,7 @@ export async function postAssetOrBatchReaction({
     reactionType: event.type,
     ...(previewOnly === true ? { previewOnly: true } : {}),
     ...(useBrowserDownload === true ? { useBrowserDownload: true } : {}),
-    referrerUrl: locationContext.href,
+    referrerUrl: asset.linkUrl ?? locationContext.href,
     source: locationContext.hostname,
   });
 }

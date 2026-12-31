@@ -15,8 +15,8 @@ export function decorateAssetWithMatchIdentity({
   const providerIdentity = captureProviderIdentity({ documentContext, pageUrl, pageContext });
   // A provider page can expose a gallery asset without an item UUID. Retain
   // its page for Desktop's provider-owned asset matching and status lookup.
-  if (pageContext?.provider) asset = { ...asset, providerReferrerUrl: pageUrl };
-  if (providerIdentity) asset = { ...asset, providerIdentity, providerReferrerUrl: pageUrl };
+  if (pageContext?.provider) asset = { ...asset, providerReferrerUrl: asset.linkUrl ?? pageUrl };
+  if (providerIdentity) asset = { ...asset, providerIdentity, providerReferrerUrl: asset.linkUrl ?? pageUrl };
   const result = deriveAssetMatchIdentity({
     asset: asset.statusSource ? { ...asset, source: assetStatusSource(asset) } : asset,
     pageUrl,
