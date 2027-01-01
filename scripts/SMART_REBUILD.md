@@ -61,9 +61,9 @@ Desktop before rerunning the updater.
    Cursor Agent CLI. The evidence covers committed changes since its latest version
    commit, including changes built previously without a bump. A refused or invalid
    review stops the run. When needed, create one more local commit containing only
-   that repository's version updates. No tags, merges, stashes or branch
-   switches are performed, and nothing is pushed before the release succeeds. Save the decision and use these exact reviewed/versioned
-   commits for the build.
+   that repository's version updates. No tags, merges, stashes or branch switches
+   are performed, and nothing is pushed before the release succeeds. Save the
+   decision and use these exact reviewed/versioned commits for the build.
 3. Skip repositories whose committed source tree and published output fingerprint
    match the last successful isolated build. Also skip checks, builds and installation
    when only the safe prose files above changed and that output fingerprint still
@@ -183,7 +183,9 @@ Desktop before rerunning the updater.
    contains. Commits made after the release was captured wait for the next one. A
    failed push leaves the release installed, prints the reason and ends the run with
    exit code 1. Run the update again to retry; finished repositories are not rebuilt.
-   Dry runs, and updates that stop before finishing, push nothing.
+   Dry runs, and updates that stop before finishing, push nothing. The separate
+   Extension release (`npm run release`) pushes its tagged commit the same way; the
+   tag itself stays local.
 
 Commit desired source updates to local main before rebuilding, or use the commit
 choice in the launcher. Codex determines versioning after those commits, with Cursor

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { git } from '../scripts/smart-rebuild/repository.mjs';
-import { pushReleasedSource } from '../scripts/smart-rebuild/source-publication.mjs';
+import { pushReleasedCommit, pushReleasedSource } from '../scripts/smart-rebuild/source-publication.mjs';
 
 function commit(root, message) {
   git(root, ['commit', '--allow-empty', '-m', message]);
@@ -73,6 +73,22 @@ test('reports an unreachable remote and catches up on the next run', async t => 
   git(root, ['remote', 'set-url', 'origin', remote]);
   assert.deepEqual(await f.push({ Desktop: released }), []);
   assert.equal(f.remoteHead('Desktop'), released);
+});
+
+test('pushes a tagged release only when it is on local main', async t => {
+  const f = fixture(t, ['Extension']);
+  const [{ name, root }] = f.repos;
+  const push = tag => pushReleasedCommit({ name, root, revision: `refs/tags/${tag}`, retry: 'Retry.', log: line => f.logs.push(line) });
+  const released = commit(root, 'Release v1.0.0');
+  git(root, ['tag', 'v1.0.0']);
+  git(root, ['switch', '-q', '-c', 'experiment']);
+  commit(root, 'Release v1.1.0');
+  git(root, ['tag', 'v1.1.0']);
+  assert.equal(await push('v1.1.0'), false);
+  assert.match(f.logs[0], /not on local main/);
+  assert.equal(await push('v1.0.0'), true);
+  assert.equal(f.remoteHead('Extension'), released);
+  assert.equal(await push('v9.9.9'), false, 'a missing tag is reported');
 });
 
 test('leaves a repository without a release alone', async t => {

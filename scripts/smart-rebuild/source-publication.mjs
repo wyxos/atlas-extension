@@ -23,26 +23,35 @@ async function isAncestor(root, older, newer) {
   catch (error) { if (error.exitCode === 1) return false; throw error; }
 }
 
-// Pushes the exact commit each repository last released. Later commits on main
-// wait for their own release, and an earlier push that failed is caught up here.
-// Returns the repositories that could not be pushed: their release still stands.
+// Pushes one released commit to GitHub main, never by force. Later commits wait
+// for their own release. Returns false when it could not: the release still stands.
+export async function pushReleasedCommit({ name, root, revision, retry, log }) {
+  let short = revision;
+  try {
+    const head = await git(root, ['rev-parse', '--verify', `${revision}^{commit}`]);
+    short = head.slice(0, 8);
+    await git(root, ['fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/main:${remoteMain}`]);
+    if (await isAncestor(root, head, remoteMain)) return true;
+    if (!await isAncestor(root, head, 'refs/heads/main')) throw new Error('This release is not on local main.');
+    if (!await isAncestor(root, remoteMain, head)) throw new Error('GitHub main has commits that this release does not. Merge them into local main first.');
+    await git(root, ['push', '--quiet', 'origin', `${head}:refs/heads/main`]);
+    log(`  OK  ${name}: pushed ${short} to GitHub`, 'green');
+    return true;
+  } catch (error) {
+    log(`${name}: released, but ${short} was not pushed to GitHub. ${retry}\n${error.message}`, 'yellow');
+    return false;
+  }
+}
+
+// Pushes what each repository last released, including an earlier push that failed.
+// Returns the repositories that could not be pushed.
 export async function pushReleasedSource({ repos, stateDirectory, log }) {
   const statePath = path.join(stateDirectory, 'isolated-state.json');
   const released = fs.existsSync(statePath) ? JSON.parse(fs.readFileSync(statePath, 'utf8')).repos : {};
   const failed = [];
-  for (const repo of repos) {
-    const head = released[path.resolve(repo.root).toLowerCase()]?.head;
-    if (!head) continue;
-    try {
-      await git(repo.root, ['fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/main:${remoteMain}`]);
-      if (await isAncestor(repo.root, head, remoteMain)) continue;
-      if (!await isAncestor(repo.root, remoteMain, head)) throw new Error('GitHub main has commits that this release does not. Merge them into local main first.');
-      await git(repo.root, ['push', '--quiet', 'origin', `${head}:refs/heads/main`]);
-      log(`  OK  ${repo.name}: pushed ${head.slice(0, 8)} to GitHub`, 'green');
-    } catch (error) {
-      failed.push(repo.name);
-      log(`${repo.name}: released, but ${head.slice(0, 8)} was not pushed to GitHub. Run the update again to retry.\n${error.message}`, 'yellow');
-    }
+  for (const { name, root } of repos) {
+    const revision = released[path.resolve(root).toLowerCase()]?.head;
+    if (revision && !await pushReleasedCommit({ name, root, revision, log, retry: 'Run the update again to retry.' })) failed.push(name);
   }
   return failed;
 }
