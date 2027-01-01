@@ -140,7 +140,6 @@ for (const width of [1280, 460]) {
       await trailing.goto(`${fixture.origin}/pages/4`);
       await source.bringToFront();
       await waitForBadge(source, 3, true);
-      await source.locator('#link-3').evaluate(anchor => anchor.removeAttribute('target'));
       await source.locator('#link-3').click();
       const confirm = source.getByRole('button', { name: 'Open anyway' });
       await confirm.waitFor({ timeout: 5000 });

@@ -108,6 +108,38 @@ test('tab counters and open-link badges stay current across tabs, windows, navig
     await counter(list, '1 / 2');
   });
 
+test('only a link that opens another tab asks about a page that is already open',
+  { timeout: 60_000 }, async t => {
+    const { open } = await launch(t);
+    fixture.resetFile();
+    const list = await open('a');
+    await open('4');
+    await badge(list, 4, true);
+    const prompt = list.getByText('Referrer already open', { exact: true });
+
+    await list.locator('#link-4 img').click();
+    await prompt.waitFor({ timeout: 10_000 });
+    await list.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await prompt.waitFor({ state: 'detached', timeout: 10_000 });
+
+    // The same link without a new-tab target simply navigates this tab.
+    await list.locator('#link-4').evaluate(link => link.removeAttribute('target'));
+    await followsLink(list, '#link-4');
+    assert.equal(list.url(), `${fixture.origin}/pages/4`);
+
+    // That page is now open in two tabs, and its link to itself still just reloads it.
+    await counter(list, '2 / 3');
+    await list.evaluate(() => {
+      const home = Object.assign(globalThis.document.createElement('a'), { id: 'home', href: globalThis.location.href, textContent: 'Home' });
+      globalThis.document.body.prepend(home);
+    });
+    await followsLink(list, '#home');
+  });
+
+async function followsLink(page, selector) {
+  await Promise.all([page.waitForEvent('domcontentloaded', { timeout: 10_000 }), page.locator(selector).click()]);
+}
+
 async function counter(page, text) {
   await page.locator('#atlas-extension-tab-counter').getByText(text, { exact: true }).waitFor({ timeout: 10_000 });
 }

@@ -1,6 +1,8 @@
 import { getAssetReferrerHref } from './assets.js';
 import { shouldConfirmReferrerOpen } from './referrer-state.js';
 
+const sameTabTargets = new Set(['', '_self', '_parent', '_top']);
+
 export function createReferrerOpenGuard({
   confirmOpen,
   getAtlasState,
@@ -20,6 +22,7 @@ export function createReferrerOpenGuard({
       atlasState: getAtlasState(referrerUrl) ?? {},
       currentPageUrl: getCurrentPageUrl(),
       openCounts: getOpenCounts(),
+      opensInSameTab: opensInSameTab(event, anchor),
       referrerUrl,
     });
 
@@ -64,6 +67,16 @@ function resolveAnchor(event) {
   const referrerHref = isElement(target) ? getAssetReferrerHref(target) : null;
 
   return referrerHref === null ? null : { href: referrerHref };
+}
+
+function opensInSameTab(event, anchor) {
+  if (event.type !== 'click' || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) {
+    return false;
+  }
+
+  const target = anchor.target || anchor.ownerDocument?.querySelector?.('base[target]')?.target || '';
+
+  return sameTabTargets.has(target.toLowerCase());
 }
 
 function isAnchor(value) {

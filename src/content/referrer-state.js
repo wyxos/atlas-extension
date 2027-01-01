@@ -56,19 +56,28 @@ export function shouldConfirmReferrerOpen({
   atlasState,
   currentPageUrl,
   openCounts,
+  opensInSameTab = false,
   referrerUrl,
 }) {
+  const comparableReferrerUrl = normalizeComparableReferrerUrl(referrerUrl);
+  const isCurrentPage = comparableReferrerUrl !== null
+    && comparableReferrerUrl === normalizeComparableReferrerUrl(currentPageUrl);
+
+  // Following a link to the page already in this tab only refreshes it.
+  if (opensInSameTab && isCurrentPage) {
+    return null;
+  }
+
   if (hasAtlasReferrerState(atlasState)) {
     return 'reacted';
   }
 
-  const comparableReferrerUrl = normalizeComparableReferrerUrl(referrerUrl);
-
-  if (comparableReferrerUrl === null) {
+  // The open-tab warning prevents duplicate tabs, which same-tab navigation cannot create.
+  if (opensInSameTab || comparableReferrerUrl === null) {
     return null;
   }
 
-  if (comparableReferrerUrl === normalizeComparableReferrerUrl(currentPageUrl)) {
+  if (isCurrentPage) {
     return openCountFor(openCounts, comparableReferrerUrl) > 1 ? 'opened-elsewhere' : null;
   }
 

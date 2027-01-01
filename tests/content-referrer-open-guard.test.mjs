@@ -58,9 +58,62 @@ test('allows normal browser handling when a referrer has no guarded state', asyn
   assert.equal(event.defaultPrevented, false);
 });
 
+test('a link that stays in this tab never asks about other open tabs', async () => {
+  const home = 'https://example.test/home';
+  const post = 'https://example.test/post';
+
+  for (const [link, currentPage] of [[home, home], [home, post], [post, home]]) {
+    for (const target of ['', '_self', '_TOP']) {
+      const event = createClickEvent(link, { target });
+      assert.equal(await openTabGuard(currentPage, { [home]: 2, [post]: 2 }).handleEvent(event), false);
+      assert.equal(event.defaultPrevented, false);
+    }
+  }
+});
+
+test('a link that opens another tab still asks when the page is already open', async () => {
+  const post = 'https://example.test/post';
+  const newTabClicks = [
+    { target: '_blank' },
+    { baseTarget: '_blank' },
+    { ctrlKey: true },
+    { metaKey: true },
+    { shiftKey: true },
+    { button: 1, type: 'auxclick' },
+    { button: 1, type: 'mousedown' },
+  ];
+
+  for (const options of newTabClicks) {
+    const event = createClickEvent(post, options);
+    assert.equal(await openTabGuard('https://example.test/home', { [post]: 1 }).handleEvent(event), true);
+    assert.equal(event.defaultPrevented, true);
+  }
+});
+
+test('a reacted page does not ask again when its own link is followed in the same tab', async () => {
+  const post = 'https://example.test/post';
+  const reacted = { reaction: { type: 'like' } };
+
+  assert.equal(await openTabGuard(post, {}, reacted).handleEvent(createClickEvent(post)), false);
+  assert.equal(await openTabGuard(post, {}, reacted).handleEvent(createClickEvent(post, { ctrlKey: true })), true);
+});
+
+function openTabGuard(currentPageUrl, openCounts, atlasState = {}) {
+  return createReferrerOpenGuard({
+    confirmOpen: () => Promise.resolve(false),
+    getAtlasState: () => atlasState,
+    getCurrentPageUrl: () => currentPageUrl,
+    getOpenCounts: () => openCounts,
+    openInNewTab: () => assert.fail('a declined prompt must not open a tab'),
+  });
+}
+
 function createClickEvent(url, options = {}) {
   const anchor = {
     href: url,
+    ownerDocument: {
+      querySelector: () => (options.baseTarget ? { target: options.baseTarget } : null),
+    },
     target: options.target ?? '',
   };
 
