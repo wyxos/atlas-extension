@@ -4,6 +4,7 @@ import { loadBuildController, runIsolatedUpdate } from './smart-rebuild/isolated
 import { prepareBuildSources } from './smart-rebuild/version-review.mjs';
 import { terminal } from './smart-rebuild/terminal.mjs';
 import { recoverRepairPublications } from './smart-rebuild/repair-publication.mjs';
+import { pushReleasedSource } from './smart-rebuild/source-publication.mjs';
 const extensionRoot = path.resolve(import.meta.dirname, '..');
 const stateDirectory = path.join(process.env.LOCALAPPDATA, 'AtlasBuild');
 const args = process.argv.slice(2);
@@ -46,6 +47,8 @@ try {
   }
   await runIsolatedUpdate({ stateDirectory, dryRun, repos: prepared, ...catalog });
   if (!dryRun) {
+    // The release is already done, so a failed push must not stop the refresh.
+    if ((await pushReleasedSource({ repos, stateDirectory, log: terminal.line })).length) process.exitCode = 1;
     const { refreshConfiguredUnpackedExtensions } = await import('./refresh-unpacked-extension.mjs');
     await refreshConfiguredUnpackedExtensions(extensionRoot);
   }

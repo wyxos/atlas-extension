@@ -16,6 +16,7 @@ The active controller runs these steps before building:
    interrupted version writes without another review or bump.
 5. Pass the exact reviewed commits to `isolated.mjs` for checks, builds and publication.
    Moving main afterward affects the next run, not the current build.
+6. Push the released commits to GitHub through `source-publication.mjs`.
 
 `codex-review.mjs` supplies the shared stdin/structured-output CLI transport. Codex
 runs first. If that CLI fails, including a usage-limit error, the same review is
