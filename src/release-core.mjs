@@ -12,6 +12,7 @@ import {
 import { copyStaticAssets } from './static-assets.mjs';
 import { writeDesktopCompatibilityMarker } from './desktop-compatibility.mjs';
 import { testConnection } from './test-runtime.mjs';
+import { updateVersionFiles } from './version-files.mjs';
 const execFileAsync = promisify(execFile);
 
 export const extensionFiles = [
@@ -170,13 +171,6 @@ export function buildCodexPrompt({ commits, currentVersion, lastReleaseTag }) {
   ].join('\n');
 }
 
-export function updateJsonVersion(text, version) {
-  const data = JSON.parse(text);
-  data.version = version;
-
-  return `${JSON.stringify(data, null, 2)}\n`;
-}
-
 export function copyDirectory({ destination, source }) {
   fs.rmSync(destination, { force: true, recursive: true });
   fs.mkdirSync(destination, { recursive: true });
@@ -320,14 +314,6 @@ export function parseReleaseArgs(argv) {
 
 export function shouldAskCodexForRelease(lastReleaseTag) {
   return lastReleaseTag !== null;
-}
-
-export function updateVersionFiles({ root, version }) {
-  for (const relativePath of ['package.json', 'manifest.json']) {
-    const fullPath = path.join(root, relativePath);
-    const next = updateJsonVersion(fs.readFileSync(fullPath, 'utf8'), version);
-    fs.writeFileSync(fullPath, next);
-  }
 }
 
 export async function getLastReleaseTag(root) {

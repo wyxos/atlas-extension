@@ -21,9 +21,9 @@ import {
   resolveTargetVersion,
   runChecked,
   shouldAskCodexForRelease,
-  updateJsonVersion,
   validateDesktopCompatibilityMarker,
 } from '../src/release-core.mjs';
+import { updateJsonVersion, updateVersionFiles } from '../src/version-files.mjs';
 
 test('increments semantic versions for supported bump types', () => {
   assert.equal(incrementVersion('0.1.9', 'patch'), '0.1.10');
@@ -91,6 +91,20 @@ test('updates only the version field in JSON text', () => {
     updateJsonVersion('{"name":"atlas-extension","version":"0.1.0"}\n', '0.2.0'),
     '{\n  "name": "atlas-extension",\n  "version": "0.2.0"\n}\n',
   );
+});
+
+test('a release versions the package, lockfile and manifest without touching dependencies', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-version-files-'));
+  t.after(() => fs.rmSync(root, { force: true, recursive: true }));
+  const write = (file, data) => fs.writeFileSync(path.join(root, file), JSON.stringify(data));
+  const read = (file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
+  write('package.json', { version: '0.1.0' });
+  write('manifest.json', { version: '0.1.0' });
+  write('package-lock.json', { version: '0.1.0', packages: { '': { version: '0.1.0' }, 'node_modules/vue': { version: '3.5.38' } } });
+  updateVersionFiles({ root, version: '0.2.0' });
+  assert.equal(read('package.json').version, '0.2.0');
+  assert.equal(read('manifest.json').version, '0.2.0');
+  assert.deepEqual(read('package-lock.json'), { version: '0.2.0', packages: { '': { version: '0.2.0' }, 'node_modules/vue': { version: '3.5.38' } } });
 });
 
 test('copies built extension files recursively into a pack directory', () => {
