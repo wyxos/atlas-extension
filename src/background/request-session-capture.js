@@ -17,8 +17,12 @@ const manifestContentType = /^(?:application\/(?:vnd\.apple\.mpegurl|x-mpegurl|d
 // A player requests a stream's playlist once, then keeps requesting segments.
 function isStreamManifest(url, responseHeaders) {
   if (/\.(?:m3u8|mpd)$/i.test(new URL(url).pathname)) return true;
+  return manifestContentType.test(contentType(responseHeaders));
+}
+
+function contentType(responseHeaders) {
   const type = responseHeaders?.find(header => String(header?.name).toLowerCase() === 'content-type')?.value;
-  return typeof type === 'string' && manifestContentType.test(type.trim());
+  return typeof type === 'string' ? type.trim() : '';
 }
 
 export function isSessionHeader(name) {
@@ -30,7 +34,7 @@ export function isSessionHeader(name) {
 // Credentials stay only in bounded worker memory. No storage, logging, polling,
 // or browser fetches: only requests the originating tab actually made.
 export function createRequestSessionCapture({ now = () => Date.now(), maxTabs = 64,
-  maxRequestsPerTab = 128, maxManifestsPerTab = 16, maxPending = 256, maxBytes = 2 * 1024 * 1024, maxAgeMs = 30 * 60 * 1000,
+  maxRequestsPerTab = 128, maxManifestsPerTab = 16, maxVideosPerTab = 32, maxPending = 256, maxBytes = 2 * 1024 * 1024, maxAgeMs = 30 * 60 * 1000,
   mayCaptureRequest = () => true, mayCapturePage = () => true, onMainFrameNavigation = () => {},
 } = {}) {
   const tabs = new Map();
@@ -97,6 +101,7 @@ export function createRequestSessionCapture({ now = () => Date.now(), maxTabs = 
     if (!entry || details.statusCode < 200 || details.statusCode >= 400) return;
     entry.browserAccepted = true;
     entry.manifest ||= isStreamManifest(entry.url, details.responseHeaders);
+    entry.video ||= /^video\/mp4\b/i.test(contentType(details.responseHeaders));
     entry.acceptedAt = now();
     entry.browserHeaders = entry.headers;
     mergePendingPage(entry);
@@ -120,21 +125,14 @@ export function createRequestSessionCapture({ now = () => Date.now(), maxTabs = 
     tabs.set(entry.tabId, requests);
     while (tabs.size > maxTabs || totalBytes > maxBytes) removeTab(tabs.keys().next().value);
   }
-  // Segments, thumbnails and ads must not push out the playlist a reaction
-  // names as its video source. Playlists have their own smaller bound.
+  // Segments, thumbnails and ads must not push out the playlist or video file a
+  // reaction names as its source. Each has its own smaller bound.
   function evictionKey(requests) {
-    let oldestManifest;
-    let oldestOther;
-    let manifests = 0;
-    for (const [key, entry] of requests) {
-      if (entry.manifest) {
-        manifests += 1;
-        oldestManifest ??= key;
-      } else {
-        oldestOther ??= key;
-      }
-    }
-    return oldestOther === undefined || manifests > maxManifestsPerTab ? oldestManifest : oldestOther;
+    const kinds = { manifest: [], video: [], other: [] };
+    for (const [key, entry] of requests) kinds[entry.manifest ? 'manifest' : entry.video ? 'video' : 'other'].push(key);
+    if (kinds.manifest.length > maxManifestsPerTab) return kinds.manifest[0];
+    if (kinds.video.length > maxVideosPerTab) return kinds.video[0];
+    return kinds.other[0] ?? kinds.video[0] ?? kinds.manifest[0];
   }
   function observePage(details) {
     if (!Array.isArray(details.headers) || details.headers.length > 64) return;

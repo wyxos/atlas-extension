@@ -1,4 +1,5 @@
 import { replacePageFunction } from './page-instrumentation.js';
+import { createWholeVideoFiles, hasMediaData } from './whole-video-files.js';
 
 const queryEvent = 'atlas-extension-video-network-query';
 const resultEvent = 'atlas-extension-video-network-result';
@@ -7,6 +8,9 @@ export const videoNetworkChangeEvent = 'atlas-extension-video-network-change';
 const maxEntries = 512;
 // Long videos list thousands of segments. Keep the master playlist's links too.
 const maxPlaylistParts = 8192;
+// Comparing bytes takes milliseconds. Stop after this many misses, which long
+// videos reach once playback passes the kept start of their file.
+const maxFileMisses = 12;
 
 export function withVideoNetworkCandidate(asset, element) {
   if (asset.type !== 'video' || asset.source !== element?.ownerDocument?.location?.href) return asset;
@@ -57,6 +61,10 @@ export function createVideoNetworkSourceObserver(windowContext) {
   let downloads = new WeakMap();
   let mediaSources = new WeakMap();
   let sourceBuffers = new WeakMap();
+  let bufferFiles = new WeakMap();
+  let responseStreams = new WeakMap();
+  let responseReaders = new WeakMap();
+  const wholeFiles = createWholeVideoFiles();
   const objectUrls = new Map();
   const playlistByPart = new Map();
   const playlists = new Map();
@@ -108,11 +116,33 @@ export function createVideoNetworkSourceObserver(windowContext) {
     const [url] = roots;
     return roots.size === 1 && url && downloadedPlaylists.has(url) ? { url, kind: 'manifest' } : undefined;
   };
+  // Every buffer must come from one file. Audio from somewhere else means the
+  // matched file is not the whole video.
+  const wholeFile = ({ buffers }) => {
+    const [first] = buffers ?? [];
+    return first?.url && buffers.every(buffer => buffer.url === first.url && !buffer.conflict) ? first.url : undefined;
+  };
+  const matchWholeFile = (record, buffer, bytes) => {
+    if (!hasMediaData(bytes)) return;
+    let state = bufferFiles.get(buffer);
+    if (!state) {
+      state = { misses: 0 };
+      bufferFiles.set(buffer, state);
+      (record.buffers ??= []).push(state);
+    }
+    if (wholeFiles.empty || state.conflict || state.misses >= maxFileMisses) return;
+    const url = wholeFiles.sourceOf(bytes, state.url);
+    if (!url) state.misses += 1;
+    else if (state.url && state.url !== url) state.conflict = true;
+    else state.url = url;
+  };
   const sourceFor = (blobUrl) => {
     const record = objectUrls.get(blobUrl);
     if (record?.kind === 'direct') return record;
     if (!record || record.conflict) return undefined;
     if (record.repackaged) {
+      const file = wholeFile(record);
+      if (file) return { url: file, kind: 'direct' };
       const source = onlyPlaylist();
       return source && (!record.url || record.url === source.url) ? source : undefined;
     }
@@ -132,10 +162,14 @@ export function createVideoNetworkSourceObserver(windowContext) {
     }
   };
 
+  const trackPiece = (url, response, bytes) => {
+    if (active && /^https?:\/\//i.test(url) && !playlistByPart.has(url)) wholeFiles.add(url, response, bytes);
+  };
   const trackBody = (body, url, type = '') => {
     if (!active || !url || !/^https?:\/\//i.test(url)) return;
     if (typeof body === 'string') rememberPlaylist(body, url);
     else if (body && typeof body === 'object') {
+      if (!downloads.has(body)) trackPiece(url, body, body);
       downloads.set(body, { url, kind: /^video\//i.test(type) ? 'direct' : undefined });
       const playlist = mediaUrl(url);
       if (playlist) remember(downloadedPlaylists, playlist.url, true);
@@ -154,6 +188,39 @@ export function createVideoNetworkSourceObserver(windowContext) {
       return result;
     }));
   }
+  // Players that read a response piece by piece never ask for its whole body.
+  const body = windowContext.Response && Object.getOwnPropertyDescriptor(windowContext.Response.prototype, 'body');
+  if (body?.configurable && body.get) {
+    const { prototype } = windowContext.Response;
+    const get = function () {
+      const stream = body.get.call(this);
+      try {
+        if (active && stream && this.ok) responseStreams.set(stream, { url: this.url });
+      } catch { /* Preserve the page's response. */ }
+      return stream;
+    };
+    Object.defineProperty(prototype, 'body', { ...body, get });
+    restore.push(() => {
+      if (Object.getOwnPropertyDescriptor(prototype, 'body')?.get === get) Object.defineProperty(prototype, 'body', body);
+    });
+  }
+  restore.push(replacePageFunction(windowContext.ReadableStream?.prototype, 'getReader', getReader => function (...args) {
+    const reader = getReader.apply(this, args);
+    const response = responseStreams.get(this);
+    if (response) responseReaders.set(reader, response);
+    return reader;
+  }));
+  restore.push(replacePageFunction(windowContext.ReadableStreamDefaultReader?.prototype, 'read', read => function (...args) {
+    const result = read.apply(this, args);
+    const response = active && responseReaders.get(this);
+    if (!response) return result;
+    void result.then(({ value }) => {
+      try {
+        trackPiece(response.url, response, value);
+      } catch { /* Observation must leave playback intact. */ }
+    }, () => {});
+    return result;
+  }));
   const xhr = windowContext.XMLHttpRequest?.prototype;
   for (const property of ['response', 'responseText']) {
     const descriptor = xhr && Object.getOwnPropertyDescriptor(xhr, property);
@@ -215,6 +282,7 @@ export function createVideoNetworkSourceObserver(windowContext) {
       }
       mediaSources.set(owner, record);
       try {
+        if (!download) matchWholeFile(record, this, bytes);
         announce(record);
       } catch { /* Observation must leave playback intact. */ }
       return result;
@@ -231,6 +299,10 @@ export function createVideoNetworkSourceObserver(windowContext) {
     downloads = new WeakMap();
     mediaSources = new WeakMap();
     sourceBuffers = new WeakMap();
+    bufferFiles = new WeakMap();
+    responseStreams = new WeakMap();
+    responseReaders = new WeakMap();
+    wholeFiles.clear();
     objectUrls.clear();
     playlistByPart.clear();
     playlists.clear();

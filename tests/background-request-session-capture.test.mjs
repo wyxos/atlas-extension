@@ -98,6 +98,23 @@ test('stream playlists outlive later segment and page traffic in a busy tab', ()
   assert.equal(cache.observedUrl(4, 'https://cdn.test/third.mpd', scope), true);
 });
 
+test('a video file outlives later page traffic without pushing out a playlist', () => {
+  const cache = createRequestSessionCapture({ maxRequestsPerTab: 6, maxVideosPerTab: 2 });
+  const accept = (requestUrl, type) => {
+    cache.observe({ tabId: 4, requestId: requestUrl, method: 'GET', type: 'xmlhttprequest', url: requestUrl, requestHeaders: [] });
+    cache.complete({ requestId: requestUrl, statusCode: 206, responseHeaders: [{ name: 'content-type', value: type }] });
+  };
+  const observed = requestUrl => cache.observedUrl(4, requestUrl, { frameId: 0 });
+  accept('https://cdn.test/master.m3u8', 'application/vnd.apple.mpegurl');
+  accept('https://cdn.test/clip', 'video/mp4');
+  for (let index = 0; index < 20; index += 1) accept(`https://cdn.test/cover-${index}`, 'image/webp');
+  assert.equal(observed('https://cdn.test/clip'), true);
+  for (let index = 0; index < 20; index += 1) accept(`https://cdn.test/segment-${index}`, 'video/mp4');
+  assert.equal(observed('https://cdn.test/clip'), false);
+  assert.equal(observed('https://cdn.test/segment-19'), true);
+  assert.equal(observed('https://cdn.test/master.m3u8'), true);
+});
+
 test('binds real event flow, captures ongoing accepted media and clears top-level navigation', () => {
   const cache = createRequestSessionCapture();
   const events = {};
